@@ -140,7 +140,24 @@
                 enabled: true,
                 masterVolume: 0.78,
                 sfxVolume: 0.82,
-                musicVolume: 0.42
+                musicVolume: 0.45,
+                tracks: {
+                    pad: 0.70,
+                    bass: 0.65,
+                    chiptune: 0.62,
+                    bells: 0.55
+                },
+                sfx: {
+                    gameStart: 0.90,
+                    jump: 0.75,
+                    wigPop: 0.90,
+                    policeHit: 0.95,
+                    shieldBlock: 0.85,
+                    powerup: 0.90,
+                    bomba: 0.95,
+                    letters: 0.85,
+                    gameOver: 0.90
+                }
             },
             shadow: {
                 enabled: true,

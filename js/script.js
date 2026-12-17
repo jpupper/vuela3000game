@@ -26,6 +26,8 @@ let seqStart ;
 let pixelFont;
 let seqAnifinal;
 let seqWin;
+let seqRankingNombre;
+let seqRankingPodio;
 
 let imgsPelus =[];
 let imgsPjs =[];
@@ -119,8 +121,10 @@ function preload(){
   pixelFont = loadFont("font/upheavtt.ttf");
   sh = loadShader("shaders/base.vert","shaders/randombackground.frag");
   seqStart = new pngSequence("img/anistart",3,0);
-  seqAnifinal = new pngSequence("img/anifinal",5,0);
+  seqAnifinal = new pngSequence("img/anifinal",24,0);
   seqWin = new pngSequence("img/win",8,0);
+  seqRankingNombre = new pngSequence("img/ranking/nombre",20,0);
+  seqRankingPodio = new pngSequence("img/ranking/podio",20,0);
   for(let i=0;i<10;i++){
     imgsPjs[i] = loadImage("img/personajes/"+i+".PNG");
   }
@@ -129,11 +133,11 @@ function preload(){
   }
   seqRati = new pngSequence("img/rati",2,0);
   imgNaveVuelapelu = loadImage("img/vuelapelucas/nave-vuelapelu.png");
-  imgsMejoras.escudo = loadImage("img/mejoras/escudo.png");
-  imgsMejoras.vida = loadImage("img/mejoras/vida.png");
-  imgsMejoras.slowmode = loadImage("img/mejoras/slowmode.png");
-  imgsMejoras.iman = loadImage("img/mejoras/iman.png");
-  imgsMejoras.bomba = loadImage("img/mejoras/bomba.png");
+  imgsMejoras.escudo = new pngSequence("img/mejoras/escudo", 12, 0);
+  imgsMejoras.vida = new pngSequence("img/mejoras/vida", 3, 0);
+  imgsMejoras.slowmode = new pngSequence("img/mejoras/slowmode", 4, 0);
+  imgsMejoras.iman = new pngSequence("img/mejoras/iman", 3, 0);
+  imgsMejoras.bomba = new pngSequence("img/mejoras/bomba", 3, 0);
   if (window.vuelaBgEngine && window.vuelaBgEngine.config && window.vuelaBgEngine.config.ship && window.vuelaBgEngine.config.ship.customImagePath) {
     imgNaveCustom = loadImage(window.vuelaBgEngine.config.ship.customImagePath);
   }
@@ -314,6 +318,7 @@ function keyPressed(e){
   if(key == '4') { pantalla = 7; return; }
   if(key == '5') { pantalla = 4; tutorial.start(); return; }
   if(key == '6') { pantalla = 5; highscore.startNameEntry(puntomanager ? puntomanager.puntos : 0); return; }
+  if(key == '7') { pantalla = 6; highscore.openRankingView(); return; }
 
   // Evitar que el auto-repeat del SO dispare clicks/letras repetidas en pantallas de menu o ranking
   if (pantalla != 1 && e && e.repeat) {
@@ -322,10 +327,6 @@ function keyPressed(e){
   
   let isKeyU = (key === 'u' || key === 'U' || keyCode === 85);
   if(keyCode === 34 || key === ' ' || key === 'b' || key === 'B' || isKeyU){
-    // En pantalla 6 (tabla RANKING), mantener U vuelve al inicio (Highscore.update); no salir en el primer tap de U
-    if (pantalla == 6 && isKeyU) {
-      return;
-    }
     handleButtonPress();
   }
   
@@ -356,7 +357,9 @@ function handleButtonPress() {
       highscore.confirmLetter();
     }
   } else if(pantalla == 6){
-    restart();
+    if (highscore.canExitRanking()) {
+      restart();
+    }
   }
 }
 
@@ -383,7 +386,9 @@ function handlePreviousButton() {
       highscore.previousLetterInput();
     }
   } else if(pantalla == 6){
-    restart();
+    if (highscore.canExitRanking()) {
+      restart();
+    }
   }
 }
 
@@ -414,19 +419,75 @@ function dibujarFondo() {
 function dibujarMenuInicio() {
 
 }
+function drawBarridoText(txt, cx, cy, sz, baseCol, sweepCol, speed) {
+  let ctx = drawingContext;
+  let spd = speed || 0.95;
+  push();
+  textFont(pixelFont);
+  textAlign(CENTER, CENTER);
+  textSize(sz);
+
+  let textH = sz * 0.78;
+  let topY = cy - textH * 0.52;
+
+  noStroke();
+  fill(baseCol);
+  text(txt, cx, cy);
+
+  let phase = (millis() * 0.001 * spd) % 2.0;
+  let steps = 8;
+  let clipTop, clipH;
+  if (phase < 1.0) {
+    let q = Math.floor(phase * steps) / steps;
+    clipTop = topY;
+    clipH = textH * q;
+  } else {
+    let q = Math.floor((phase - 1.0) * steps) / steps;
+    clipTop = topY + textH * q;
+    clipH = textH * (1.0 - q);
+  }
+
+  if (clipH > 0.5) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, clipTop, width, clipH);
+    ctx.clip();
+    fill(sweepCol);
+    text(txt, cx, cy);
+    ctx.restore();
+  }
+  pop();
+}
+
 function dibujarStart(){
   dibujarFondo();
   seqStart.update();
   seqStart.speed = 0.1;
-  //seqStart.display();
+  let size = min(width, height);
+  let ox = (width - size) * 0.5;
+  let oy = (height - size) * 0.5;
+
+  push();
+  drawingContext.imageSmoothingEnabled = false;
   imageMode(CENTER);
-  image(seqStart.getActiveImg(),windowWidth/2,windowHeight/2,windowHeight,windowHeight);
-  
+  image(seqStart.getActiveImg(), width/2, height/2, size, size);
   imageMode(CORNER);
-  textAlign(CENTER,CENTER);
-  fill(255);
-  //text("START",width/2,height/2);
-imageMode(CORNER)
+  drawingContext.imageSmoothingEnabled = true;
+
+  // Cubre limpiamente el viejo START dentro del recuadro crema (sin tocar los bordes animados)
+  let boxCX = ox + size * 0.4918;
+  let boxCY = oy + size * 0.7574;
+  let boxW = size * 0.326;
+  let boxH = size * 0.107;
+  rectMode(CENTER);
+  noStroke();
+  fill(255, 240, 231);
+  rect(boxCX, boxCY, boxW, boxH);
+
+  // Nuevo START con upheavtt.ttf y barrido vertical estilo Game Over
+  drawBarridoText("START", boxCX, boxCY - size * 0.004, size * 0.095, color(15, 12, 22), color(240, 70, 16), 1.0);
+  pop();
+
   if(mouseIsPressed && mflag && !window.vuelaPanelPointerActive){
     pantalla = 1;
     mflag = false;
@@ -516,26 +577,16 @@ function mostrarMensajeGanador() {
 function dibujarGameOver() {
   dibujarFondo();
   
+  seqAnifinal.speed = 0.2;
   seqAnifinal.update();
-  seqAnifinal.speed = 0.1;
   
+  let size = min(width, height);
+  push();
+  drawingContext.imageSmoothingEnabled = false;
   imageMode(CENTER);
-  let size;
-  if(windowWidth > windowHeight){
-    size = windowHeight ;
-  }else{
-    size = windowWidth ;
-  }
-  
   image(seqAnifinal.getActiveImg(), width/2, height/2, size, size);
   imageMode(CORNER);
-  
-  push();
-  textFont(pixelFont);
-  textAlign(CENTER, CENTER);
-  fill(255);
-  textSize(40);
-  text("PRESIONA PARA CONTINUAR", width/2, height - 100);
+  drawingContext.imageSmoothingEnabled = true;
   pop();
 }
 

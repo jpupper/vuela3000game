@@ -42,6 +42,27 @@ const MEJORA_DEFS = {
 
 const MEJORA_TYPES = ['escudo', 'vida', 'slowmode', 'iman', 'bomba'];
 
+const MEJORA_ANIM_FPS = {
+    escudo: 10,
+    vida: 6.5,
+    slowmode: 5.5,
+    iman: 7,
+    bomba: 8
+};
+
+function getMejoraFrame(type, phaseOffset) {
+    if (typeof imgsMejoras === 'undefined' || !imgsMejoras) return null;
+    let entry = imgsMejoras[type];
+    if (!entry) return null;
+    if (entry.imgs && entry.imgs.length > 0) {
+        let fps = MEJORA_ANIM_FPS[type] || 7;
+        let idx = Math.floor((millis() * 0.001 * fps + (phaseOffset || 0)) % entry.imgs.length);
+        if (idx < 0) idx = 0;
+        return entry.imgs[idx];
+    }
+    return entry;
+}
+
 class MejoraItem {
     constructor(type, x, y, size) {
         this.type = type;
@@ -71,15 +92,17 @@ class MejoraItem {
         translate(this.pos.x, this.pos.y);
         rotate(wobble);
 
-        let img = (typeof imgsMejoras !== 'undefined' && imgsMejoras) ? imgsMejoras[this.type] : null;
+        let img = getMejoraFrame(this.type, this.phase);
         if (img && img.width > 0) {
             let aspect = img.width / img.height;
             let dw = aspect >= 1 ? s : s * aspect;
             let dh = aspect >= 1 ? s / aspect : s;
             let drawIcon = () => {
+                drawingContext.imageSmoothingEnabled = false;
                 imageMode(CENTER);
                 image(img, 0, 0, dw, dh);
                 imageMode(CORNER);
+                drawingContext.imageSmoothingEnabled = true;
             };
             if (typeof drawWithPixelShadow === 'function') {
                 drawWithPixelShadow(drawIcon);
@@ -507,17 +530,19 @@ class MejorasManager {
             fill(10, 8, 22, 205 * blink);
             rect(cx, cy, boxSize, boxSize, 6);
 
-            // Icono PNG de la mejora
+            // Icono PNG animado de la mejora (pixel-art nitido)
             noStroke();
-            let img = (typeof imgsMejoras !== 'undefined' && imgsMejoras) ? imgsMejoras[item.type] : null;
+            let img = getMejoraFrame(item.type, i * 0.7);
             if (img && img.width > 0) {
                 let maxIc = boxSize - 10;
                 let ratio = Math.min(maxIc / img.width, maxIc / img.height);
                 push();
+                drawingContext.imageSmoothingEnabled = false;
                 tint(255, 255 * blink);
                 imageMode(CENTER);
                 image(img, cx, cy, img.width * ratio, img.height * ratio);
                 imageMode(CORNER);
+                drawingContext.imageSmoothingEnabled = true;
                 pop();
             } else {
                 fill(def.accent[0], def.accent[1], def.accent[2], 230 * blink);

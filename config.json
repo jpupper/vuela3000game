@@ -32,29 +32,29 @@
   "pasalogos": {
     "enabled": true,
     "source": "flyers",
-    "opacity": 0.36,
+    "opacity": 0.82,
     "baseSpeed": 0.01,
     "direction": 1,
     "difficultyFactor": 1.45,
-    "cnt": 0.65,
+    "cnt": 0.33,
     "zoom": 0.12,
-    "zoom_index": 0.58,
+    "zoom_index": 0.35,
     "fractalize": 0.72,
     "fractalize_index": 0.12,
-    "parallax": 0.78,
-    "spacing": 0.58,
-    "density": 0.62,
-    "jitter": 0.19,
+    "parallax": 0.19,
+    "spacing": 0.25,
+    "density": 0.22,
+    "jitter": 1,
     "freq": 0,
     "fase": 0.5,
     "speedrot": 0.5,
-    "speedy": 0.5,
+    "speedy": 0.48,
     "layerFade": 0.45,
-    "edgeFade": 0.19,
-    "depthBlur": 0.24,
+    "edgeFade": 0.1,
+    "depthBlur": 0.51,
     "colormix": 0,
     "blendmode": 0,
-    "tileCycle": 0.46
+    "tileCycle": 1.5
   },
   "ship": {
     "mode": "vuelapelucas",
@@ -81,7 +81,24 @@
     "enabled": true,
     "masterVolume": 0.78,
     "sfxVolume": 0.82,
-    "musicVolume": 0.42
+    "musicVolume": 0.45,
+    "tracks": {
+      "pad": 0.1,
+      "bass": 0.22,
+      "chiptune": 1.5,
+      "bells": 0.44
+    },
+    "sfx": {
+      "gameStart": 0.9,
+      "jump": 0.75,
+      "wigPop": 0.9,
+      "policeHit": 0.95,
+      "shieldBlock": 0.85,
+      "powerup": 0.9,
+      "bomba": 0.95,
+      "letters": 0.85,
+      "gameOver": 0.9
+    }
   },
   "shadow": {
     "enabled": true,

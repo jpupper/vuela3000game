@@ -289,7 +289,8 @@
             ['shader', 'SHADER'],
             ['galeria', 'GALERIA'],
             ['nave', 'NAVE'],
-            ['juego', 'JUEGO']
+            ['juego', 'JUEGO'],
+            ['sonido', 'SONIDO']
         ];
         const tabBtns = {};
         tabDefs.forEach(([id, label]) => {
@@ -976,64 +977,135 @@
             });
             sTest.appendChild(grid);
             body.appendChild(sTest);
+        }
 
-            // Controles de Audio Procedural (Web Audio)
-            const audio = engine.config.audio || (engine.config.audio = {
-                enabled: true,
-                masterVolume: 0.78,
-                sfxVolume: 0.82,
-                musicVolume: 0.42
+        function makeSfxSlider(label, val, onChange, onPreview) {
+            const row = document.createElement('div');
+            row.className = 'pm-row';
+            const top = document.createElement('div');
+            top.className = 'pm-label-line';
+            const lbl = document.createElement('span');
+            lbl.textContent = label;
+
+            const right = document.createElement('span');
+            right.className = 'pm-sfx-right';
+
+            const playBtn = document.createElement('button');
+            playBtn.type = 'button';
+            playBtn.className = 'pm-play-mini';
+            playBtn.title = 'Probar sonido';
+            playBtn.textContent = '▶';
+            playBtn.addEventListener('click', e => {
+                e.stopPropagation();
+                onPreview();
             });
-            const sAud = makeSection('Audio Procedural (Web Audio)');
-            sAud.appendChild(
-                makeCheckbox('Activar Sonido y Musica', audio.enabled !== false, checked => {
+
+            const out = document.createElement('span');
+            out.className = 'pm-val';
+            out.textContent = Math.round(val * 100) + '%';
+
+            right.appendChild(playBtn);
+            right.appendChild(out);
+            top.appendChild(lbl);
+            top.appendChild(right);
+
+            const inp = document.createElement('input');
+            inp.type = 'range';
+            inp.className = 'pm-range';
+            inp.min = '0';
+            inp.max = '1.5';
+            inp.step = '0.02';
+            inp.value = String(val);
+            inp.addEventListener('input', () => {
+                const nv = parseFloat(inp.value);
+                out.textContent = Math.round(nv * 100) + '%';
+                onChange(nv);
+                engine.markDirty();
+            });
+
+            row.appendChild(top);
+            row.appendChild(inp);
+            return row;
+        }
+
+        function renderSonidoTab() {
+            const audio = engine.config.audio || (engine.config.audio = {});
+            const tracks = audio.tracks || (audio.tracks = {
+                pad: 0.70, bass: 0.65, chiptune: 0.62, bells: 0.55
+            });
+            const sfx = audio.sfx || (audio.sfx = {
+                gameStart: 0.90, jump: 0.75, wigPop: 0.90, policeHit: 0.95,
+                shieldBlock: 0.85, powerup: 0.90, bomba: 0.95, letters: 0.85, gameOver: 0.90
+            });
+            const applyVol = () => { if (window.vuelaAudio) window.vuelaAudio.applyVolumes(); };
+
+            // --- MASTER ---
+            const sMaster = makeSection('Mezclador General');
+            sMaster.appendChild(
+                makeCheckbox('Activar Audio (Sonido + Musica)', audio.enabled !== false, checked => {
                     audio.enabled = checked;
-                    if (window.vuelaAudio) window.vuelaAudio.applyVolumes();
+                    applyVol();
                 })
             );
-            sAud.appendChild(
-                makeSlider(
-                    'Volumen General',
-                    audio.masterVolume !== undefined ? audio.masterVolume : 0.78,
-                    0,
-                    1,
-                    0.02,
-                    v => {
-                        audio.masterVolume = v;
-                        if (window.vuelaAudio) window.vuelaAudio.applyVolumes();
-                    },
-                    v => Math.round(v * 100) + '%'
-                )
+            sMaster.appendChild(
+                makeSlider('Volumen Master', audio.masterVolume ?? 0.78, 0, 1, 0.02, v => {
+                    audio.masterVolume = v;
+                    applyVol();
+                }, v => Math.round(v * 100) + '%')
             );
-            sAud.appendChild(
-                makeSlider(
-                    'Volumen Efectos (SFX)',
-                    audio.sfxVolume !== undefined ? audio.sfxVolume : 0.82,
-                    0,
-                    1,
-                    0.02,
-                    v => {
-                        audio.sfxVolume = v;
-                        if (window.vuelaAudio) window.vuelaAudio.applyVolumes();
-                    },
-                    v => Math.round(v * 100) + '%'
-                )
+            sMaster.appendChild(
+                makeSlider('Bus Musica (General)', audio.musicVolume ?? 0.45, 0, 1.5, 0.02, v => {
+                    audio.musicVolume = v;
+                    applyVol();
+                }, v => Math.round(v * 100) + '%')
             );
-            sAud.appendChild(
-                makeSlider(
-                    'Volumen Musica Ambiente',
-                    audio.musicVolume !== undefined ? audio.musicVolume : 0.42,
-                    0,
-                    1,
-                    0.02,
-                    v => {
-                        audio.musicVolume = v;
-                        if (window.vuelaAudio) window.vuelaAudio.applyVolumes();
-                    },
-                    v => Math.round(v * 100) + '%'
-                )
+            sMaster.appendChild(
+                makeSlider('Bus Efectos SFX (General)', audio.sfxVolume ?? 0.82, 0, 1.5, 0.02, v => {
+                    audio.sfxVolume = v;
+                    applyVol();
+                }, v => Math.round(v * 100) + '%')
             );
-            body.appendChild(sAud);
+            body.appendChild(sMaster);
+
+            // --- PISTAS DE MUSICA ---
+            const sTracks = makeSection('Pistas de Musica (Stems)');
+            const trackDefs = [
+                ['pad', 'Pista: Pads Ambiente Chill'],
+                ['bass', 'Pista: Bajo Chill'],
+                ['chiptune', 'Pista: Melodia Chiptune Alegre'],
+                ['bells', 'Pista: Campanitas / Eco']
+            ];
+            trackDefs.forEach(([k, label]) => {
+                sTracks.appendChild(
+                    makeSlider(label, tracks[k] ?? 0.65, 0, 1.5, 0.02, v => {
+                        tracks[k] = v;
+                        applyVol();
+                    }, v => Math.round(v * 100) + '%')
+                );
+            });
+            body.appendChild(sTracks);
+
+            // --- CADA SONIDO INDIVIDUAL (CON BOTON PLAY) ---
+            const sSfx = makeSection('Volumen por Sonido (SFX)');
+            const sfxDefs = [
+                ['gameStart', 'Arrancar Juego', () => window.vuelaAudio && window.vuelaAudio.playGameStart()],
+                ['jump', 'Subir Nave', () => window.vuelaAudio && window.vuelaAudio.playJump()],
+                ['wigPop', 'Volar Peluca', () => window.vuelaAudio && window.vuelaAudio.playWigPop()],
+                ['policeHit', 'Choque Policia', () => window.vuelaAudio && window.vuelaAudio.playPoliceHit()],
+                ['shieldBlock', 'Rebote Escudo', () => window.vuelaAudio && window.vuelaAudio.playShieldBlock()],
+                ['powerup', 'Agarrar Power-Up', () => window.vuelaAudio && window.vuelaAudio.playPowerup('escudo')],
+                ['bomba', 'Explosion Bomba', () => window.vuelaAudio && window.vuelaAudio.playPowerup('bomba')],
+                ['letters', 'Elegir Letras / Ranking', () => window.vuelaAudio && window.vuelaAudio.playLetterChange(72)],
+                ['gameOver', 'Game Over', () => window.vuelaAudio && window.vuelaAudio.playGameOver()]
+            ];
+            sfxDefs.forEach(([k, label, previewFn]) => {
+                sSfx.appendChild(
+                    makeSfxSlider(label, sfx[k] ?? 0.85, v => {
+                        sfx[k] = v;
+                    }, previewFn)
+                );
+            });
+            body.appendChild(sSfx);
         }
 
         function renderBody() {
@@ -1042,7 +1114,8 @@
             if (activeTab === 'shader') renderShaderTab();
             else if (activeTab === 'galeria') renderGaleriaTab();
             else if (activeTab === 'nave') renderNaveTab();
-            else renderJuegoTab();
+            else if (activeTab === 'juego') renderJuegoTab();
+            else renderSonidoTab();
         }
     }
 

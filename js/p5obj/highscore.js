@@ -6,14 +6,20 @@ class Highscore {
         this.currentLetterIndex = 0;
         this.isEnteringName = false;
         this.lastLetterChangeTime = 0;
-        this.letterCycleInterval = 3000;
+        this.letterCycleInterval = 2000;
         this.currentScore = 0;
         this.firstButtonPress = false;
         this.holdExitDuration = 1000;
         this.holdExitStart = 0;
         this.holdExitProgress = 0;
         this.restartTimer = null;
+        this.rankingShownAt = 0;
+        this.rankingMinWaitMs = 900;
         this.loadRankings();
+    }
+
+    canExitRanking() {
+        return (millis() - this.rankingShownAt) >= this.rankingMinWaitMs;
     }
 
     cancelTimers() {
@@ -72,115 +78,182 @@ class Highscore {
         textFont(pixelFont);
         textAlign(CENTER, CENTER);
         rectMode(CENTER);
-        
-        let marco = min(width, height) * 0.85;
-        fill(0);
-        rect(width/2, height/2, marco + 60, marco + 60);
-        fill(255);
-        rect(width/2, height/2, marco + 40, marco + 40);
-        fill(130, 117, 154);
-        rect(width/2, height/2, marco, marco);
-        
+
+        // Caja CUADRADA ocupando el 100% del alto de la pantalla (ancho = alto)
+        let outerS = min(width, height);
+        let ox = (width - outerS) * 0.5;
+        let oy = (height - outerS) * 0.5;
         let t = millis() * 0.003;
-        
-        textSize(marco * 0.105);
-        fill(0, 0, 0, 210);
-        text("RANKING", width/2 + 4, height/2 - marco * 0.415 + 4);
-        fill(254, 235, 44);
-        text("RANKING", width/2, height/2 - marco * 0.415);
-        
-        if(!this.isEnteringName) {
-            textSize(marco * 0.045);
-            fill(255);
-            let startY = height/2 - marco * 0.28;
-            let lineHeight = marco * 0.055;
-            
-            for(let i = 0; i < min(this.rankings.length, this.maxRankings); i++) {
-                let rank = this.rankings[i];
-                let y = startY + i * lineHeight;
-                
-                let rankColor = i < 3 ? getPamiColor(i / 10) : color(255);
-                fill(rankColor);
-                
-                text((i + 1) + ". " + rank.name + " - " + rank.score, width/2, y);
+
+        // 1) Fondo animado pixel-art oficial desde Drive (20 frames cada uno)
+        let activeSeq = this.isEnteringName
+            ? (typeof seqRankingNombre !== 'undefined' ? seqRankingNombre : null)
+            : (typeof seqRankingPodio !== 'undefined' ? seqRankingPodio : null);
+
+        if (activeSeq && activeSeq.imgs && activeSeq.imgs.length > 0) {
+            activeSeq.speed = 0.2;
+            activeSeq.update();
+            let frameImg = activeSeq.getActiveImg();
+            if (frameImg && frameImg.width > 0) {
+                drawingContext.imageSmoothingEnabled = false;
+                imageMode(CENTER);
+                image(frameImg, width / 2, height / 2, outerS, outerS);
+                imageMode(CORNER);
+                drawingContext.imageSmoothingEnabled = true;
             }
-        }
-        
-        if(this.isEnteringName) {
-            textSize(marco * 0.068);
-            fill(0, 0, 0, 200);
-            text("INGRESA TU NOMBRE", width/2 + 3, height/2 - marco * 0.15 + 3);
-            fill(254, 235, 44);
-            text("INGRESA TU NOMBRE", width/2, height/2 - marco * 0.15);
-            
-            let letterSize = marco * 0.15;
-            let letterSpacing = marco * 0.12;
-            let totalWidth = letterSpacing * 2;
-            let startX = width/2 - totalWidth/2;
-            
-            for(let i = 0; i < 3; i++) {
-                let x = startX + i * letterSpacing;
-                let y = height/2 + marco * 0.05;
-                
-                if(i === this.currentLetterIndex) {
-                    fill(255, 161, 8);
-                    rect(x, y, letterSize * 0.9, letterSize * 0.9);
-                    fill(0);
-                    rect(x, y, letterSize * 0.75, letterSize * 0.75);
-                    
-                    let pulse = 1 + sin(t * 8) * 0.1;
-                    textSize(letterSize * 0.6 * pulse);
-                    fill(254, 235, 44);
-                } else {
-                    fill(255);
-                    rect(x, y, letterSize * 0.9, letterSize * 0.9);
-                    fill(130, 117, 154);
-                    rect(x, y, letterSize * 0.75, letterSize * 0.75);
-                    
-                    textSize(letterSize * 0.6);
-                    fill(255);
-                }
-                
-                text(this.currentName[i], x, y);
-            }
-            
-            fill(255);
-            textSize(marco * 0.03);
-            text("APRETA PARA CAMBIAR LETRA", width/2, height/2 + marco * 0.19);
-            
-            let timeLeft;
-            if(!this.firstButtonPress) {
-                timeLeft = 3;
-            } else {
-                timeLeft = ceil((this.letterCycleInterval - (millis() - this.lastLetterChangeTime)) / 1000);
-            }
-            textSize(marco * 0.055);
-            fill(255, 161, 8);
-            text(timeLeft + "s", width/2, height/2 + marco * 0.26);
+        } else {
+            fill(53, 53, 53);
+            rect(width / 2, height / 2, outerS, outerS);
         }
 
-        // Indicador + barra de progreso al mantener U para volver a pantalla inicial
-        let hintY = height/2 + marco * 0.37;
-        textSize(marco * 0.026);
-        fill(this.holdExitProgress > 0.02 ? color(254, 235, 44) : color(255, 255, 255, 210));
-        text(
-            this.holdExitProgress > 0.02 ? "VOLVIENDO AL INICIO..." : "MANTENE [U] PARA VOLVER AL INICIO",
-            width/2,
-            hintY
-        );
+        // 2A) PANTALLA DE PODIO / LISTA DE LOS 10 MEJORES (pantalla 6)
+        if (!this.isEnteringName) {
+            let maxToShow = min(this.rankings.length, this.maxRankings);
+            let startY = oy + outerS * 0.268;
+            let lineHeight = outerS * 0.041;
+            let fontSize = outerS * 0.0315;
+            textSize(fontSize);
+
+            if (maxToShow === 0) {
+                fill(0, 0, 0, 190);
+                text("SIN PUNTAJES TODAVIA", width / 2 + 3, oy + outerS * 0.46 + 3);
+                fill(255, 255, 255, 220);
+                text("SIN PUNTAJES TODAVIA", width / 2, oy + outerS * 0.46);
+            } else {
+                for (let i = 0; i < maxToShow; i++) {
+                    let rank = this.rankings[i];
+                    let y = startY + i * lineHeight;
+                    let label = (i + 1) + ". " + rank.name + " - " + rank.score;
+
+                    let rankColor;
+                    if (i === 0) rankColor = color(254, 235, 44);
+                    else if (i === 1) rankColor = color(255, 161, 8);
+                    else if (i === 2) rankColor = color(108, 254, 181);
+                    else rankColor = color(255);
+
+                    fill(0, 0, 0, 205);
+                    text(label, width / 2 + 2.5, y + 2.5);
+                    fill(rankColor);
+                    text(label, width / 2, y);
+                }
+            }
+
+            // Indicador inferior limpio (sin tapar el podio)
+            let hintY = oy + outerS * 0.955;
+            textSize(outerS * 0.021);
+            if (this.holdExitProgress > 0.02) {
+                fill(0, 0, 0, 200);
+                text("VOLVIENDO AL INICIO...", width / 2 + 2, hintY + 2);
+                fill(254, 235, 44);
+                text("VOLVIENDO AL INICIO...", width / 2, hintY);
+            } else {
+                let ready = this.canExitRanking();
+                let alphaHint = ready ? map(sin(millis() * 0.005), -1, 1, 155, 255) : 95;
+                fill(0, 0, 0, alphaHint * 0.8);
+                text("PRESIONA PARA VOLVER AL INICIO", width / 2 + 2, hintY + 2);
+                fill(254, 235, 44, alphaHint);
+                text("PRESIONA PARA VOLVER AL INICIO", width / 2, hintY);
+            }
+        }
+
+        // 2B) PANTALLA DE INGRESAR 3 LETRAS (pantalla 5)
+        if (this.isEnteringName) {
+            // Reemplaza el texto estatico "INGRESA TU NOMBRE" sobre el fondo gris #353535
+            // por upheavtt.ttf con el mismo barrido vertical naranja/blanco de Game Over
+            let titleY = oy + outerS * 0.5386;
+            noStroke();
+            fill(53, 53, 53);
+            rect(width / 2, titleY, outerS * 0.92, outerS * 0.068);
+            if (typeof drawBarridoText === 'function') {
+                drawBarridoText("INGRESA TU NOMBRE", width / 2, titleY - outerS * 0.003, outerS * 0.066, color(255), color(240, 70, 16), 1.0);
+            } else {
+                textSize(outerS * 0.066);
+                fill(255);
+                text("INGRESA TU NOMBRE", width / 2, titleY);
+            }
+
+            // Coordenadas medidas al pixel sobre img/ranking/nombre/1.png (1024x1024):
+            // Caja 0 (blanca): 0.3433 | Caja 1 (azul): 0.4995 | Caja 2 (amarilla): 0.6558 | Y: 0.6753
+            let boxCentersX = [
+                ox + outerS * 0.3433,
+                ox + outerS * 0.4995,
+                ox + outerS * 0.6558
+            ];
+            let boxY = oy + outerS * 0.6753;
+            let innerW = outerS * 0.122;
+            let innerH = outerS * 0.098;
+
+            for (let i = 0; i < 3; i++) {
+                let x = boxCentersX[i];
+                let isCurrent = (i === this.currentLetterIndex);
+
+                if (isCurrent) {
+                    // Resalte sutil dentro del recuadro activo + flechita indicadora abajo
+                    let pulse = 1 + sin(t * 7.5) * 0.07;
+                    fill(254, 235, 44, 34);
+                    rect(x, boxY, innerW, innerH);
+
+                    // Flechita pixel apuntando al casillero activo
+                    let arrowY = oy + outerS * 0.772 + sin(t * 7.5) * 3;
+                    let aw = outerS * 0.016;
+                    fill(254, 235, 44);
+                    triangle(x, arrowY - aw * 0.7, x - aw, arrowY + aw * 0.6, x + aw, arrowY + aw * 0.6);
+
+                    textSize(outerS * 0.084 * pulse);
+                    fill(0, 0, 0, 210);
+                    text(this.currentName[i], x + 3, boxY + 3);
+                    fill(254, 235, 44);
+                    text(this.currentName[i], x, boxY);
+                } else {
+                    textSize(outerS * 0.078);
+                    fill(0, 0, 0, 190);
+                    text(this.currentName[i], x + 3, boxY + 3);
+                    fill(255);
+                    text(this.currentName[i], x, boxY);
+                }
+            }
+
+            // Contador 2s debajo de las cajas
+            let timeLeft;
+            if (!this.firstButtonPress) {
+                timeLeft = 2;
+            } else {
+                timeLeft = max(1, ceil((this.letterCycleInterval - (millis() - this.lastLetterChangeTime)) / 1000));
+            }
+            textSize(outerS * 0.044);
+            fill(0, 0, 0, 200);
+            text(timeLeft + "S", width / 2 + 3, oy + outerS * 0.835 + 3);
+            fill(255, 161, 8);
+            text(timeLeft + "S", width / 2, oy + outerS * 0.835);
+
+            // Indicador + barra de progreso al mantener U para volver al inicio
+            let hintY = oy + outerS * 0.905;
+            textSize(outerS * 0.022);
+            if (this.holdExitProgress > 0.02) {
+                fill(0, 0, 0, 200);
+                text("VOLVIENDO AL INICIO...", width / 2 + 2, hintY + 2);
+                fill(254, 235, 44);
+                text("VOLVIENDO AL INICIO...", width / 2, hintY);
+            } else {
+                fill(0, 0, 0, 180);
+                text("MANTENE [U] PARA VOLVER AL INICIO", width / 2 + 2, hintY + 2);
+                fill(255, 255, 255, 220);
+                text("MANTENE [U] PARA VOLVER AL INICIO", width / 2, hintY);
+            }
+        }
 
         if (this.holdExitProgress > 0.02) {
-            let barW = marco * 0.56;
-            let barH = max(10, marco * 0.024);
-            let barY = height/2 + marco * 0.425;
-            fill(0, 0, 0, 170);
-            rect(width/2, barY, barW + 6, barH + 6);
+            let barW = outerS * 0.50;
+            let barH = max(8, outerS * 0.018);
+            let barY = oy + outerS * 0.945;
+            fill(0, 0, 0, 190);
+            rect(width / 2, barY, barW + 6, barH + 6);
             rectMode(CORNER);
             fill(254, 235, 44);
-            rect(width/2 - barW/2, barY - barH/2, barW * this.holdExitProgress, barH);
+            rect(width / 2 - barW / 2, barY - barH / 2, barW * this.holdExitProgress, barH);
             rectMode(CENTER);
         }
-        
+
         pop();
     }
     
@@ -189,6 +262,7 @@ class Highscore {
         charCode++;
         if(charCode > 90) charCode = 65;
         this.currentName[this.currentLetterIndex] = String.fromCharCode(charCode);
+        if (window.vuelaAudio) window.vuelaAudio.playLetterChange(charCode);
     }
     
     previousLetter() {
@@ -196,6 +270,7 @@ class Highscore {
         charCode--;
         if(charCode < 65) charCode = 90;
         this.currentName[this.currentLetterIndex] = String.fromCharCode(charCode);
+        if (window.vuelaAudio) window.vuelaAudio.playLetterChange(charCode);
     }
     
     advanceToNextPosition() {
@@ -205,15 +280,14 @@ class Highscore {
         this.lastLetterChangeTime = millis();
         
         if(this.currentLetterIndex >= 3) {
+            if (window.vuelaAudio) window.vuelaAudio.playLetterLock(true);
             this.saveRanking();
             this.isEnteringName = false;
             this.cancelTimers();
-            this.restartTimer = setTimeout(() => {
-                this.restartTimer = null;
-                if (pantalla == 5 || pantalla == 6) {
-                    restart();
-                }
-            }, 3000);
+            this.rankingShownAt = millis();
+            pantalla = 6;
+        } else {
+            if (window.vuelaAudio) window.vuelaAudio.playLetterLock(false);
         }
     }
     
@@ -255,6 +329,7 @@ class Highscore {
     openRankingView() {
         this.cancelTimers();
         this.isEnteringName = false;
+        this.rankingShownAt = millis();
         this.loadRankings();
     }
     
