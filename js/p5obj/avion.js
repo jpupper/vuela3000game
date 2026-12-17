@@ -67,15 +67,95 @@ class Avion {
       this.dur = 100;
     }
   
+    getShipConfig() {
+      if (window.vuelaBgEngine && window.vuelaBgEngine.config && window.vuelaBgEngine.config.ship) {
+        return window.vuelaBgEngine.config.ship;
+      }
+      return {
+        mode: 'classic',
+        scale: 1.0,
+        flipX: false,
+        showFire: true,
+        flagAmp: 1.0,
+        flagSpeed: 1.0,
+        flagInertia: 1.0,
+        flagShading: 0.35
+      };
+    }
+
+    getClothEngine() {
+      if (!window._vuelaShipCloth && typeof window.VuelaShipCloth === 'function') {
+        window._vuelaShipCloth = new window.VuelaShipCloth(30);
+      }
+      return window._vuelaShipCloth || null;
+    }
+
     display() {
-        if(millis() - this.lt > this.dur){
-            this.fuegomanager.addFuego(this.pos.x-this.w/4,this.pos.y);
-            this.lt = millis();
+        let shipCfg = this.getShipConfig();
+        let a = map(this.speed.y, -15, 15, -PI /4, PI /4);
+
+        // En modo Vuelapelucas 3000 con bandera/cola dinamica de tela
+        if (
+          shipCfg.mode === 'vuelapelucas' &&
+          typeof imgNaveVuelapelu !== 'undefined' &&
+          imgNaveVuelapelu &&
+          imgNaveVuelapelu.width > 0
+        ) {
+          let cloth = this.getClothEngine();
+          let sc = shipCfg.scale || 1.0;
+          let drawH = 62 * sc;
+          let comp = cloth ? cloth.render(imgNaveVuelapelu, drawH, this.pos.y, this.speed.y, a, shipCfg) : null;
+
+          if (shipCfg.showFire !== false) {
+            if (!window.juegoPausado) {
+              if (millis() - this.lt > this.dur) {
+                let fx = this.pos.x + (comp ? (shipCfg.flipX ? -comp.tipOffsetX : comp.tipOffsetX) : -this.w * 0.45);
+                let fy = this.pos.y + (comp ? comp.tipOffsetY : 0);
+                this.fuegomanager.addFuego(fx, fy);
+                this.lt = millis();
+              }
+              this.fuegomanager.update();
+            }
+            this.fuegomanager.display();
+          }
+
+          push();
+          translate(this.pos.x, this.pos.y);
+          if (shipCfg.flipX) scale(-1, 1);
+
+          if (debugmode) {
+            fill(255, 0, 0);
+            rect(0, 0, this.w, this.h, 70);
+          }
+
+          if (comp && comp.canvas) {
+            let drawComp = () => {
+              drawingContext.drawImage(comp.canvas, -comp.pivotX, -comp.pivotY);
+            };
+            if (typeof drawWithPixelShadow === 'function') {
+              drawWithPixelShadow(drawComp);
+            } else {
+              drawComp();
+            }
+          } else {
+            rotate(a);
+            this.display2(0, 0);
+          }
+          pop();
+          return;
         }
-      this.fuegomanager.update();
-      this.fuegomanager.display();
+
+        if (shipCfg.showFire !== false) {
+          if (!window.juegoPausado) {
+            if(millis() - this.lt > this.dur){
+                this.fuegomanager.addFuego(this.pos.x - this.w / 4, this.pos.y);
+                this.lt = millis();
+            }
+            this.fuegomanager.update();
+          }
+          this.fuegomanager.display();
+        }
       fill(255, 200, 200);
-      let a = map(this.speed.y, -15, 15, -PI /4, PI /4);
       push();
       translate(this.pos.x, this.pos.y);
       rotate(a);
@@ -86,13 +166,63 @@ class Avion {
         rect(0, 0, this.w, this.h, 70);
       }
       
-      this.display2(0,0);
+      if (typeof drawWithPixelShadow === 'function') {
+        drawWithPixelShadow(() => {
+          this.display2(0, 0);
+        });
+      } else {
+        this.display2(0, 0);
+      }
     
       pop();
     }
 
     
     display2(_x,_y){
+        let shipCfg = this.getShipConfig();
+        let sc = shipCfg.scale || 1.0;
+
+        if (shipCfg.mode === 'vuelapelucas' && typeof imgNaveVuelapelu !== 'undefined' && imgNaveVuelapelu && imgNaveVuelapelu.width > 0) {
+          let cloth = this.getClothEngine();
+          let drawH = 52 * sc;
+          let comp = cloth ? cloth.render(imgNaveVuelapelu, drawH, 0, 0, 0, shipCfg) : null;
+          push();
+          translate(_x, _y);
+          if (shipCfg.flipX) scale(-1, 1);
+          if (comp && comp.canvas) {
+            drawingContext.drawImage(comp.canvas, -comp.pivotX, -comp.pivotY);
+          } else {
+            imageMode(CENTER);
+            let aspect = imgNaveVuelapelu.width / imgNaveVuelapelu.height;
+            let drawW = drawH * aspect;
+            image(imgNaveVuelapelu, -drawW * 0.22, 0, drawW, drawH);
+            imageMode(CORNER);
+          }
+          pop();
+          return;
+        }
+
+        if (shipCfg.mode === 'custom' && typeof imgNaveCustom !== 'undefined' && imgNaveCustom && imgNaveCustom.width > 0) {
+          push();
+          translate(_x, _y);
+          if (shipCfg.flipX) scale(-1, 1);
+          imageMode(CENTER);
+          let maxDim = 125 * sc;
+          let ratio = Math.min(maxDim / imgNaveCustom.width, maxDim / imgNaveCustom.height);
+          let drawW = imgNaveCustom.width * ratio;
+          let drawH = imgNaveCustom.height * ratio;
+          image(imgNaveCustom, 0, 0, drawW, drawH);
+          imageMode(CORNER);
+          pop();
+          return;
+        }
+
+        push();
+        translate(_x, _y);
+        if (shipCfg.flipX) scale(-1, 1);
+        scale(sc);
+        _x = 0;
+        _y = 0;
         //TOPO EL DI
         // Main body of the plane (fuselage)
 
@@ -152,6 +282,7 @@ class Avion {
         rect(_x-this.w/2,_y,10,this.h/2)
         fill(cadicional);
         rect(_x+this.w/2-10,_y,10,this.h/2)
+        pop();
 
 
     }
@@ -161,7 +292,8 @@ class Avion {
     }
 
     update() {
-      if (mouseIsPressed && !this.mflag) {
+      let panelBlocking = !!window.vuelaPanelPointerActive;
+      if (mouseIsPressed && !this.mflag && !panelBlocking) {
         this.mflag = true;
         this.jump();
       }

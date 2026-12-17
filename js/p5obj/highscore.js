@@ -9,10 +9,56 @@ class Highscore {
         this.letterCycleInterval = 3000;
         this.currentScore = 0;
         this.firstButtonPress = false;
+        this.holdExitDuration = 1000;
+        this.holdExitStart = 0;
+        this.holdExitProgress = 0;
+        this.restartTimer = null;
+        this.loadRankings();
     }
-    
+
+    cancelTimers() {
+        if (this.restartTimer) {
+            clearTimeout(this.restartTimer);
+            this.restartTimer = null;
+        }
+        this.holdExitStart = 0;
+        this.holdExitProgress = 0;
+    }
+
+    isKeyUHeld() {
+        return !!window.vuelaKeyUHeld || (typeof keyIsDown === 'function' && keyIsDown(85));
+    }
+
     update() {
-        if(this.isEnteringName && this.firstButtonPress) {
+        let now = performance.now();
+
+        // Mantener apretada la U en la pantalla de RANKING (5 o 6) vuelve a la pantalla INICIAL
+        if (this.isKeyUHeld()) {
+            if (!this.holdExitStart) {
+                this.holdExitStart = now;
+            }
+            let heldMs = now - this.holdExitStart;
+            this.holdExitProgress = constrain(heldMs / this.holdExitDuration, 0, 1);
+
+            // Pausa el contador de 3s mientras mantenes apretada la U para volver
+            if (this.isEnteringName && this.firstButtonPress && heldMs > 120) {
+                this.lastLetterChangeTime = millis();
+            }
+
+            if (heldMs >= this.holdExitDuration) {
+                this.cancelTimers();
+                this.isEnteringName = false;
+                restart();
+                return;
+            }
+        } else {
+            this.holdExitStart = 0;
+            this.holdExitProgress = 0;
+        }
+
+        if(!this.isEnteringName) return;
+
+        if(this.firstButtonPress) {
             let currentTime = millis();
             if(currentTime - this.lastLetterChangeTime > this.letterCycleInterval) {
                 this.advanceToNextPosition();
@@ -44,8 +90,6 @@ class Highscore {
             fill(charCol);
             text(titulo[i], width/2 - (titulo.length/2 - i - 0.5) * marco * 0.06, height/2 - marco * 0.42);
         }
-        
-        this.loadRankings();
         
         if(!this.isEnteringName) {
             textSize(marco * 0.045);
@@ -105,8 +149,8 @@ class Highscore {
             }
             
             fill(255);
-            textSize(marco * 0.035);
-            text("PRESIONA PARA CAMBIAR LETRA", width/2, height/2 + marco * 0.2);
+            textSize(marco * 0.03);
+            text("APRETA PARA CAMBIAR LETRA", width/2, height/2 + marco * 0.19);
             
             let timeLeft;
             if(!this.firstButtonPress) {
@@ -114,9 +158,31 @@ class Highscore {
             } else {
                 timeLeft = ceil((this.letterCycleInterval - (millis() - this.lastLetterChangeTime)) / 1000);
             }
-            textSize(marco * 0.06);
+            textSize(marco * 0.055);
             fill(255, 161, 8);
-            text(timeLeft + "s", width/2, height/2 + marco * 0.27);
+            text(timeLeft + "s", width/2, height/2 + marco * 0.26);
+        }
+
+        // Indicador + barra de progreso al mantener U para volver a pantalla inicial
+        let hintY = height/2 + marco * 0.37;
+        textSize(marco * 0.026);
+        fill(this.holdExitProgress > 0.02 ? color(254, 235, 44) : color(255, 255, 255, 210));
+        text(
+            this.holdExitProgress > 0.02 ? "VOLVIENDO AL INICIO..." : "MANTENE [U] PARA VOLVER AL INICIO",
+            width/2,
+            hintY
+        );
+
+        if (this.holdExitProgress > 0.02) {
+            let barW = marco * 0.56;
+            let barH = max(10, marco * 0.024);
+            let barY = height/2 + marco * 0.425;
+            fill(0, 0, 0, 170);
+            rect(width/2, barY, barW + 6, barH + 6);
+            rectMode(CORNER);
+            fill(254, 235, 44);
+            rect(width/2 - barW/2, barY - barH/2, barW * this.holdExitProgress, barH);
+            rectMode(CENTER);
         }
         
         pop();
@@ -145,7 +211,13 @@ class Highscore {
         if(this.currentLetterIndex >= 3) {
             this.saveRanking();
             this.isEnteringName = false;
-            setTimeout(() => { restart(); }, 2000);
+            this.cancelTimers();
+            this.restartTimer = setTimeout(() => {
+                this.restartTimer = null;
+                if (pantalla == 5 || pantalla == 6) {
+                    restart();
+                }
+            }, 3000);
         }
     }
     
@@ -174,6 +246,7 @@ class Highscore {
     }
     
     startNameEntry(score) {
+        this.cancelTimers();
         this.currentScore = score;
         this.isEnteringName = true;
         this.currentLetterIndex = 0;
@@ -181,16 +254,19 @@ class Highscore {
         this.lastLetterChangeTime = millis();
         this.firstButtonPress = false;
     }
+
+    openRankingView() {
+        this.cancelTimers();
+        this.isEnteringName = false;
+        this.loadRankings();
+    }
     
     checkIfInTop10(score) {
-        this.loadRankings();
         if(this.rankings.length < this.maxRankings) return true;
         return score > this.rankings[this.rankings.length - 1].score;
     }
     
     saveRanking() {
-        this.loadRankings();
-        
         let name = this.currentName.join('');
         this.rankings.push({name: name, score: this.currentScore});
         
@@ -200,15 +276,21 @@ class Highscore {
             this.rankings = this.rankings.slice(0, this.maxRankings);
         }
         
-        localStorage.setItem('vuela3000rankings', JSON.stringify(this.rankings));
+        fetch('/api/rankings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(this.rankings)
+        }).catch(err => console.warn('[Highscore] Error guardando rankings.json:', err));
     }
     
     loadRankings() {
-        let stored = localStorage.getItem('vuela3000rankings');
-        if(stored) {
-            this.rankings = JSON.parse(stored);
-        } else {
-            this.rankings = [];
-        }
+        fetch('/api/rankings?_=' + Date.now(), { cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+                if (data && Array.isArray(data.rankings)) {
+                    this.rankings = data.rankings;
+                }
+            })
+            .catch(() => {});
     }
 }

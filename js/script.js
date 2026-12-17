@@ -29,11 +29,89 @@ let seqWin;
 let imgsPelus =[];
 let imgsPjs =[];
 let debugmode = false;
+let juegoPausado = false;
+window.juegoPausado = false;
 
 let particulasRojas = [];
 let particulasColores = [];
 
 let seqRati;
+let imgNaveVuelapelu;
+let imgNaveCustom = null;
+
+// Tracking nativo de tecla U (independiente de keyIsDown de p5, 100% confiable)
+window.vuelaKeyUHeld = false;
+window.addEventListener('keydown', function(e) {
+  if (e.code === 'KeyU' || e.key === 'u' || e.key === 'U' || e.keyCode === 85) {
+    window.vuelaKeyUHeld = true;
+  }
+}, true);
+window.addEventListener('keyup', function(e) {
+  if (e.code === 'KeyU' || e.key === 'u' || e.key === 'U' || e.keyCode === 85) {
+    window.vuelaKeyUHeld = false;
+  }
+}, true);
+window.addEventListener('blur', function() {
+  window.vuelaKeyUHeld = false;
+});
+
+window.vuelaSetCustomShipImage = function(dataUrl) {
+  if (!dataUrl) {
+    imgNaveCustom = null;
+    return;
+  }
+  loadImage(dataUrl, function(loaded) {
+    imgNaveCustom = loaded;
+  });
+};
+
+function hexToRgbaString(hex, alpha) {
+  let clean = String(hex || '#080418').replace('#', '');
+  if (clean.length === 3) {
+    clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+  }
+  let num = parseInt(clean, 16);
+  if (isNaN(num)) num = 0x080418;
+  let r = (num >> 16) & 255;
+  let g = (num >> 8) & 255;
+  let b = num & 255;
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+}
+
+function drawWithPixelShadow(drawFn) {
+  let sh = (window.vuelaBgEngine && window.vuelaBgEngine.config && window.vuelaBgEngine.config.shadow)
+    ? window.vuelaBgEngine.config.shadow
+    : { enabled: true, offsetX: 6, offsetY: 8, blur: 0, opacity: 0.85, color: '#080418', doublePass: true };
+
+  if (!sh.enabled) {
+    drawFn();
+    return;
+  }
+
+  let ctx = drawingContext;
+  let alpha = typeof sh.opacity === 'number' ? sh.opacity : 0.85;
+  let ox = typeof sh.offsetX === 'number' ? sh.offsetX : 6;
+  let oy = typeof sh.offsetY === 'number' ? sh.offsetY : 8;
+  let blur = typeof sh.blur === 'number' ? sh.blur : 0;
+
+  if (sh.doublePass) {
+    ctx.save();
+    ctx.shadowColor = hexToRgbaString(sh.color, Math.min(1, alpha * 0.9));
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = -2;
+    ctx.shadowOffsetY = -2;
+    drawFn();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.shadowColor = hexToRgbaString(sh.color, alpha);
+  ctx.shadowBlur = blur;
+  ctx.shadowOffsetX = ox;
+  ctx.shadowOffsetY = oy;
+  drawFn();
+  ctx.restore();
+}
 
 function preload(){
   pixelFont = loadFont("font/pixelart.ttf");
@@ -48,6 +126,10 @@ function preload(){
     imgsPelus[i] = loadImage("img/pelucas/"+i+".PNG");
   }
   seqRati = new pngSequence("img/rati",2,0);
+  imgNaveVuelapelu = loadImage("img/vuelapelucas/nave-vuelapelu.png");
+  if (window.vuelaBgEngine && window.vuelaBgEngine.config && window.vuelaBgEngine.config.ship && window.vuelaBgEngine.config.ship.customImagePath) {
+    imgNaveCustom = loadImage(window.vuelaBgEngine.config.ship.customImagePath);
+  }
   puntomanager = new Puntaje();
   highscore = new Highscore();
   tutorial = new Tutorial();
@@ -110,6 +192,28 @@ function restart() {
   vidas = 3;
   lastComboScore = 0;
   showComboMessage = false;
+  particulasRojas = [];
+  particulasColores = [];
+  juegoPausado = false;
+  window.juegoPausado = false;
+  if (window._vuelaShipCloth) window._vuelaShipCloth.resetPhysics();
+  if (highscore && highscore.cancelTimers) highscore.cancelTimers();
+}
+function iniciarJuegoDirecto() {
+  avion = new Avion();
+  puntos = 0;
+  pelus = new Pelus();
+  puntomanager.puntos = 0;
+  vidas = 3;
+  lastComboScore = 0;
+  showComboMessage = false;
+  particulasRojas = [];
+  particulasColores = [];
+  juegoPausado = false;
+  window.juegoPausado = false;
+  if (window._vuelaShipCloth) window._vuelaShipCloth.resetPhysics();
+  if (highscore && highscore.cancelTimers) highscore.cancelTimers();
+  pantalla = 1;
 }
 function Perder(){
   pantalla = 2;
@@ -144,7 +248,11 @@ function draw() {
   }
   if (pantalla == 6) {
     dibujarFondo();
+    highscore.update();
     highscore.display();
+  }
+  if (pantalla == 7) {
+    dibujarFondo();
   }
   /*background(0);
   fill(255,0,0);
@@ -158,19 +266,45 @@ function draw() {
   debug();
 }
 
-function keyPressed(){
+function keyPressed(e){
+  if (window.vuelaPanelShouldIgnoreKey && window.vuelaPanelShouldIgnoreKey(e)) {
+    return;
+  }
   if(key == "d"){
     debugmode = !debugmode;
   }
+
+  // Tecla I: pausa/reanuda la logica del juego manteniendo vivos los shaders y la visual
+  if((key === 'i' || key === 'I') && !(e && e.repeat)){
+    if (pantalla == 1) {
+      juegoPausado = !juegoPausado;
+      window.juegoPausado = juegoPausado;
+      if (!juegoPausado) {
+        if (pelus) pelus.lasttime = millis();
+        if (avion) avion.mflag = false;
+      }
+    }
+    return;
+  }
   
-  if(key == '1') pantalla = 0;
-  if(key == '2') pantalla = 1;
-  if(key == '3') pantalla = 2;
-  if(key == '4') pantalla = 3;
-  if(key == '5') pantalla = 4;
-  if(key == '6') pantalla = 5;
+  if(key == '1') { restart(); return; }
+  if(key == '2') { iniciarJuegoDirecto(); return; }
+  if(key == '3') { Perder(); return; }
+  if(key == '4') { pantalla = 7; return; }
+  if(key == '5') { pantalla = 4; tutorial.start(); return; }
+  if(key == '6') { pantalla = 5; highscore.startNameEntry(puntomanager ? puntomanager.puntos : 0); return; }
+
+  // Evitar que el auto-repeat del SO dispare clicks/letras repetidas en pantallas de menu o ranking
+  if (pantalla != 1 && e && e.repeat) {
+    return;
+  }
   
-  if(keyCode === 34 || key === ' ' || key === 'b' || key === 'B'){
+  let isKeyU = (key === 'u' || key === 'U' || keyCode === 85);
+  if(keyCode === 34 || key === ' ' || key === 'b' || key === 'B' || isKeyU){
+    // En pantalla 6 (tabla RANKING), mantener U vuelve al inicio (Highscore.update); no salir en el primer tap de U
+    if (pantalla == 6 && isKeyU) {
+      return;
+    }
     handleButtonPress();
   }
   
@@ -181,27 +315,25 @@ function keyPressed(){
 
 function handleButtonPress() {
   if(pantalla == 1){
-    avion.jump();
-  }
-  if(pantalla == 0){
+    if (!juegoPausado) avion.jump();
+  } else if(pantalla == 0){
     pantalla = 4;
     tutorial.start();
-  }
-  if(pantalla == 2){
+  } else if(pantalla == 2){
     if(highscore.checkIfInTop10(puntomanager.puntos)) {
       pantalla = 5;
       highscore.startNameEntry(puntomanager.puntos);
     } else {
       pantalla = 6;
+      highscore.openRankingView();
     }
-  }
-  if(pantalla == 3){
+  } else if(pantalla == 3){
     restart();
-  }
-  if(pantalla == 5){
-    highscore.confirmLetter();
-  }
-  if(pantalla == 6){
+  } else if(pantalla == 5){
+    if (highscore.isEnteringName) {
+      highscore.confirmLetter();
+    }
+  } else if(pantalla == 6){
     restart();
   }
 }
@@ -209,44 +341,51 @@ function handleButtonPress() {
 
 function handlePreviousButton() {
   if(pantalla == 1){
-    avion.jump();
-  }
-  if(pantalla == 0){
+    if (!juegoPausado) avion.jump();
+  } else if(pantalla == 0){
     pantalla = 4;
     tutorial.start();
-  }
-  if(pantalla == 2){
+  } else if(pantalla == 2){
     if(highscore.checkIfInTop10(puntomanager.puntos)) {
       pantalla = 5;
       highscore.startNameEntry(puntomanager.puntos);
     } else {
       pantalla = 6;
+      highscore.openRankingView();
     }
-  }
-  if(pantalla == 3){
+  } else if(pantalla == 3){
     restart();
-  }
-  if(pantalla == 5){
-    highscore.previousLetterInput();
-  }
-  if(pantalla == 6){
+  } else if(pantalla == 5){
+    if (highscore.isEnteringName) {
+      highscore.previousLetterInput();
+    }
+  } else if(pantalla == 6){
     restart();
   }
 }
 
-function mousePressed() {
+function mousePressed(e) {
+  if (window.vuelaPanelContainsEvent && window.vuelaPanelContainsEvent(e)) {
+    return;
+  }
   handleButtonPress();
 }
 
-function touchPressed(){
+function touchPressed(e){
+  if (window.vuelaPanelContainsEvent && window.vuelaPanelContainsEvent(e)) {
+    return;
+  }
   handleButtonPress();
 }
 
 function dibujarFondo() {
-  //fill(0, 120);
-  //rect(width / 2, height / 2, width, height);
-
-  drawShader();
+  if (window.vuelaBgEngine && window.vuelaBgEngine.isReady) {
+    clear();
+    let diffMult = (pantalla == 1 && pelus) ? pelus.getSpeedMultiplier() : 1.0;
+    window.vuelaBgEngine.setGameDifficulty(diffMult);
+  } else {
+    drawShader();
+  }
 }
 
 function dibujarMenuInicio() {
@@ -265,7 +404,7 @@ function dibujarStart(){
   fill(255);
   //text("START",width/2,height/2);
 imageMode(CORNER)
-  if(mouseIsPressed && mflag){
+  if(mouseIsPressed && mflag && !window.vuelaPanelPointerActive){
     pantalla = 1;
     mflag = false;
   }
@@ -273,21 +412,33 @@ imageMode(CORNER)
 function dibujarJuego() {
   dibujarFondo();
   
-  puntomanager.update();
-  puntomanager.display2();
-
-  avion.update();
-  pelus.update();
+  if (!juegoPausado) {
+    puntomanager.update();
+    avion.update();
+    pelus.update();
+    pelus.collide(avion);
+    actualizarParticulas();
+  }
   
+  puntomanager.display2();
   avion.display();
   pelus.display();
-
-  pelus.collide(avion);
-  
-  actualizarParticulas();
   dibujarParticulas();
-  
   dibujarVidas();
+
+  if (juegoPausado) {
+    push();
+    textFont(pixelFont);
+    textAlign(LEFT, BOTTOM);
+    textSize(18);
+    let alphaPulse = map(sin(millis() * 0.005), -1, 1, 150, 255);
+    fill(0, 0, 0, 150);
+    rectMode(CORNER);
+    rect(20, height - 48, 172, 32, 6);
+    fill(254, 235, 44, alphaPulse);
+    text("PAUSA [I]", 32, height - 24);
+    pop();
+  }
   
   // CAMBIAR AQUI EL VALOR 3000 PARA MODIFICAR CADA CUANTOS PUNTOS SALE EL COMBO
   let currentCombo = floor(puntomanager.puntos / 3000);
@@ -367,6 +518,13 @@ function dibujarVictoria() {
   
   image(seqWin.getActiveImg(), width/2, height/2, size, size);
   imageMode(CORNER);
+}
+
+function windowResized(){
+  resizeCanvas(windowWidth, windowHeight);
+  pg = createGraphics(windowWidth, windowHeight, WEBGL);
+  pg.translate(-windowWidth/2, -windowHeight/2);
+  if (puntomanager) puntomanager.x = windowWidth / 2;
 }
 
 function resize(){

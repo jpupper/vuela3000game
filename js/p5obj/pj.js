@@ -205,16 +205,24 @@ class Pelus {
           pop();
         }
         
-        image(imgsPjs[this.pjindex],
-            drawX,
-            drawY,
-            drawW,
-            drawH);
-        image(imgsPelus[this.plindex],
-            this.pospeluc.x,
-            this.pospeluc.y - this.h,
-            this.wpeluca,
-            this.hpeluca)
+        // Draw character with pixel-art shadow
+        if (typeof drawWithPixelShadow === 'function') {
+          drawWithPixelShadow(() => {
+            image(imgsPjs[this.pjindex], drawX, drawY, drawW, drawH);
+            image(imgsPelus[this.plindex], this.pospeluc.x, this.pospeluc.y - this.h, this.wpeluca, this.hpeluca);
+          });
+        } else {
+          image(imgsPjs[this.pjindex],
+              drawX,
+              drawY,
+              drawW,
+              drawH);
+          image(imgsPelus[this.plindex],
+              this.pospeluc.x,
+              this.pospeluc.y - this.h,
+              this.wpeluca,
+              this.hpeluca);
+        }
     }else{
         //DIBUJAMOS EL PERSONAJE : 
        /*  if(this.type == 0){
@@ -245,7 +253,13 @@ class Pelus {
           pop();
         }
         
-        image(seqRati.getActiveImg(), drawX, drawY, drawW, drawH);
+        if (typeof drawWithPixelShadow === 'function') {
+          drawWithPixelShadow(() => {
+            image(seqRati.getActiveImg(), drawX, drawY, drawW, drawH);
+          });
+        } else {
+          image(seqRati.getActiveImg(), drawX, drawY, drawW, drawH);
+        }
         
     }
     imageMode(CORNER);
