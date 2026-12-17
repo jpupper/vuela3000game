@@ -118,6 +118,7 @@
             ship: {
                 mode: 'classic',
                 scale: 1.0,
+                offsetX: 0.25,
                 flipX: false,
                 showFire: true,
                 customImagePath: '',
@@ -125,6 +126,21 @@
                 flagSpeed: 1.0,
                 flagInertia: 1.0,
                 flagShading: 0.35
+            },
+            game: {
+                maxLives: 5,
+                powerupsEnabled: true,
+                powerupInterval: 9,
+                powerupDuration: 8,
+                slowFactor: 0.35,
+                magnetMult: 3.0,
+                powerupSize: 78
+            },
+            audio: {
+                enabled: true,
+                masterVolume: 0.78,
+                sfxVolume: 0.82,
+                musicVolume: 0.42
             },
             shadow: {
                 enabled: true,
@@ -162,6 +178,11 @@
             this.config = getDefaultConfig();
             this.canvas = null;
             this.gl = null;
+            this.fxCanvas = null;
+            this.fxGl = null;
+            this.fxProgram = null;
+            this.fxQuadBuf = null;
+            this.fxState = null;
             this.programs = {};
             this.quadBuf = null;
             this.fboBg = null;
@@ -312,6 +333,10 @@
             }
         }
 
+        setShipFxState(state) {
+            this.fxState = state || null;
+        }
+
         async init() {
             this.createCanvas();
             if (!this.gl) {
@@ -320,17 +345,19 @@
             }
 
             this.setupQuad();
+            this.createFxCanvas();
             this.resize();
             window.addEventListener('resize', () => this.resize());
 
             try {
-                const [savedCfg, fondoSrc, vsSrc, edgesSrc, matrixSrc, compSrc, manifestResp] = await Promise.all([
+                const [savedCfg, fondoSrc, vsSrc, edgesSrc, matrixSrc, compSrc, fxSrc, manifestResp] = await Promise.all([
                     this.loadConfigFromServer(),
                     fetch('shaders/vuelapelucas-fondo.frag').then(r => r.text()),
                     fetch('shaders/videosinte.frag').then(r => r.text()),
                     fetch('shaders/ima_edges.frag').then(r => r.text()),
                     fetch('shaders/matrix_pasalogos.frag').then(r => r.text()),
                     fetch('shaders/composite.frag').then(r => r.text()),
+                    fetch('shaders/ship_fx.frag').then(r => r.text()),
                     fetch('img/vuelapelucas/manifest.json').then(r => r.json())
                 ]);
 
@@ -352,6 +379,10 @@
                 this.programs.original = this.createProgram(VERT_SRC, ORIGINAL_BG_FRAG, 'original');
                 this.programs.matrix = this.createProgram(VERT_SRC, matrixSrc, 'matrix_pasalogos');
                 this.programs.composite = this.createProgram(VERT_SRC, compSrc, 'composite');
+
+                if (this.fxGl) {
+                    this.fxProgram = this.createProgramForGl(this.fxGl, VERT_SRC, fxSrc, 'ship_fx');
+                }
 
                 this.atlasTex0 = this.createEmptyTexture();
                 this.atlasTex1 = this.createEmptyTexture();
@@ -400,8 +431,36 @@
             );
         }
 
-        compileShader(type, src, label) {
-            const gl = this.gl;
+        createFxCanvas() {
+            let c = document.getElementById('fx-webgl-canvas');
+            if (!c) {
+                c = document.createElement('canvas');
+                c.id = 'fx-webgl-canvas';
+                c.style.cssText =
+                    'position:fixed;top:0;left:0;width:100vw;height:100vh;' +
+                    'z-index:2;pointer-events:none;display:block;background:transparent;';
+                document.body.appendChild(c);
+            }
+            this.fxCanvas = c;
+            this.fxGl = c.getContext('webgl', {
+                alpha: true,
+                antialias: false,
+                premultipliedAlpha: true,
+                preserveDrawingBuffer: false
+            });
+            if (this.fxGl) {
+                const gl = this.fxGl;
+                this.fxQuadBuf = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.fxQuadBuf);
+                gl.bufferData(
+                    gl.ARRAY_BUFFER,
+                    new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+                    gl.STATIC_DRAW
+                );
+            }
+        }
+
+        compileShaderForGl(gl, type, src, label) {
             const sh = gl.createShader(type);
             gl.shaderSource(sh, src);
             gl.compileShader(sh);
@@ -413,10 +472,9 @@
             return sh;
         }
 
-        createProgram(vSrc, fSrc, label) {
-            const gl = this.gl;
-            const vs = this.compileShader(gl.VERTEX_SHADER, vSrc, label + ':vert');
-            const fs = this.compileShader(gl.FRAGMENT_SHADER, fSrc, label + ':frag');
+        createProgramForGl(gl, vSrc, fSrc, label) {
+            const vs = this.compileShaderForGl(gl, gl.VERTEX_SHADER, vSrc, label + ':vert');
+            const fs = this.compileShaderForGl(gl, gl.FRAGMENT_SHADER, fSrc, label + ':frag');
             if (!vs || !fs) return null;
             const prog = gl.createProgram();
             gl.attachShader(prog, vs);
@@ -429,6 +487,14 @@
             prog._aPos = gl.getAttribLocation(prog, 'aPos');
             prog._locs = {};
             return prog;
+        }
+
+        compileShader(type, src, label) {
+            return this.compileShaderForGl(this.gl, type, src, label);
+        }
+
+        createProgram(vSrc, fSrc, label) {
+            return this.createProgramForGl(this.gl, vSrc, fSrc, label);
         }
 
         getUniformLoc(prog, name) {
@@ -501,6 +567,10 @@
 
             this.canvas.width = w;
             this.canvas.height = h;
+            if (this.fxCanvas) {
+                this.fxCanvas.width = w;
+                this.fxCanvas.height = h;
+            }
 
             const gl = this.gl;
             if (this.fboBg) { gl.deleteFramebuffer(this.fboBg); gl.deleteTexture(this.texBg); }
@@ -817,6 +887,81 @@
 
                 this.drawQuad(comp);
             }
+
+            // --- PASS 4: OVERLAY WEBGL FX (ship_fx.frag sobre la nave y mejoras) ---
+            this.renderFxOverlay(t);
+        }
+
+        renderFxOverlay(t) {
+            const gl = this.fxGl;
+            const prog = this.fxProgram;
+            if (!gl || !prog || !this.fxCanvas) return;
+
+            const w = this.fxCanvas.width;
+            const h = this.fxCanvas.height;
+            gl.viewport(0, 0, w, h);
+
+            const st = this.fxState;
+            const hasAny =
+                st &&
+                (st.shield > 0.005 ||
+                    st.slowmo > 0.005 ||
+                    st.magnet > 0.005 ||
+                    st.vidaBurst > 0.005 ||
+                    st.bombBurst > 0.005 ||
+                    (st.items && st.items.length > 0));
+
+            if (!hasAny) {
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                return;
+            }
+
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.useProgram(prog);
+
+            const uLoc = name => {
+                if (!(name in prog._locs)) prog._locs[name] = gl.getUniformLocation(prog, name);
+                return prog._locs[name];
+            };
+
+            const set1f = (n, v) => { const l = uLoc(n); if (l !== null) gl.uniform1f(l, v); };
+            const set2f = (n, x, y) => { const l = uLoc(n); if (l !== null) gl.uniform2f(l, x, y); };
+            const set1i = (n, v) => { const l = uLoc(n); if (l !== null) gl.uniform1i(l, v); };
+
+            set2f('resolution', w, h);
+            set1f('time', t);
+            set2f('uShipPos', st.shipX || 0.25, st.shipY || 0.5);
+            set1f('uShipRadius', st.shipRadius || 0.08);
+            set1f('uShield', st.shield || 0);
+            set1f('uShieldFlash', st.shieldFlash || 0);
+            set1f('uSlowmo', st.slowmo || 0);
+            set1f('uMagnet', st.magnet || 0);
+            set1f('uMagnetRadius', st.magnetRadius || 0.22);
+            set1f('uVidaBurst', st.vidaBurst || 0);
+            set1f('uBombBurst', st.bombBurst || 0);
+            set2f('uBombOrigin', st.bombX !== undefined ? st.bombX : (st.shipX || 0.25), st.bombY !== undefined ? st.bombY : (st.shipY || 0.5));
+
+            const items = st.items || [];
+            const cnt = Math.min(6, items.length);
+            set1i('uItemCount', cnt);
+            const packed = new Float32Array(24);
+            for (let i = 0; i < cnt; i++) {
+                packed[i * 4] = items[i][0];
+                packed[i * 4 + 1] = items[i][1];
+                packed[i * 4 + 2] = items[i][2];
+                packed[i * 4 + 3] = items[i][3];
+            }
+            const itemsLoc = uLoc('uItems[0]');
+            if (itemsLoc !== null) {
+                gl.uniform4fv(itemsLoc, packed);
+            }
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.fxQuadBuf);
+            gl.enableVertexAttribArray(prog._aPos);
+            gl.vertexAttribPointer(prog._aPos, 2, gl.FLOAT, false, 0, 0);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
         }
 
         startLoop() {

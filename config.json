@@ -33,14 +33,14 @@
     "enabled": true,
     "source": "flyers",
     "opacity": 0.36,
-    "baseSpeed": 0.02,
+    "baseSpeed": 0.01,
     "direction": 1,
-    "difficultyFactor": 1,
-    "cnt": 0.46,
-    "zoom": 0.28,
+    "difficultyFactor": 1.45,
+    "cnt": 0.65,
+    "zoom": 0.12,
     "zoom_index": 0.58,
-    "fractalize": 0.3,
-    "fractalize_index": 0.25,
+    "fractalize": 0.72,
+    "fractalize_index": 0.12,
     "parallax": 0.78,
     "spacing": 0.58,
     "density": 0.62,
@@ -54,25 +54,41 @@
     "depthBlur": 0.24,
     "colormix": 0,
     "blendmode": 0,
-    "tileCycle": 0
+    "tileCycle": 0.46
   },
   "ship": {
     "mode": "vuelapelucas",
     "scale": 1,
+    "offsetX": 0.2,
     "flipX": false,
     "showFire": true,
     "customImagePath": "",
-    "flagAmp": 1,
-    "flagSpeed": 1,
-    "flagInertia": 1,
-    "flagShading": 0.35
+    "flagAmp": 2,
+    "flagSpeed": 3,
+    "flagInertia": 2.5,
+    "flagShading": 0.58
+  },
+  "game": {
+    "maxLives": 5,
+    "powerupsEnabled": true,
+    "powerupInterval": 9,
+    "powerupDuration": 8,
+    "slowFactor": 0.35,
+    "magnetMult": 4,
+    "powerupSize": 90
+  },
+  "audio": {
+    "enabled": true,
+    "masterVolume": 0.78,
+    "sfxVolume": 0.82,
+    "musicVolume": 0.42
   },
   "shadow": {
     "enabled": true,
-    "offsetX": 6,
-    "offsetY": 8,
-    "blur": 0,
-    "opacity": 0.85,
+    "offsetX": 20,
+    "offsetY": 12,
+    "blur": 8,
+    "opacity": 0.76,
     "color": "#080418",
     "doublePass": true
   }

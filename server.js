@@ -6,6 +6,7 @@ const ROOT = __dirname;
 const PORT = parseInt(process.env.PORT || '8000', 10);
 const CONFIG_FILE = path.join(ROOT, 'config.json');
 const RANKINGS_FILE = path.join(ROOT, 'rankings.json');
+const RANKINGS_BACKUP_FILE = path.join(ROOT, 'rankings.backup.json');
 const CUSTOM_SHIP_DIR = path.join(ROOT, 'img', 'vuelapelucas');
 const CUSTOM_SHIP_FILE = path.join(CUSTOM_SHIP_DIR, 'custom-ship.png');
 
@@ -103,24 +104,70 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
     }
 
-    // --- API: rankings.json ---
+    // --- API: rankings.json (persistencia historica forever + backup automatico) ---
     if (pathname === '/api/rankings') {
         if (req.method === 'GET') {
-            const rankings = readJsonFile(RANKINGS_FILE, []);
-            return sendJson(res, 200, { ok: true, rankings: Array.isArray(rankings) ? rankings : [] });
+            let rankings = readJsonFile(RANKINGS_FILE, null);
+            if (!Array.isArray(rankings)) {
+                rankings = readJsonFile(RANKINGS_BACKUP_FILE, []);
+            }
+            rankings = Array.isArray(rankings) ? rankings : [];
+            rankings.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+            return sendJson(res, 200, { ok: true, rankings });
         }
         if (req.method === 'POST') {
             try {
                 const raw = await readBody(req);
                 const parsed = JSON.parse(raw);
                 const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.rankings) ? parsed.rankings : []);
+                if (fs.existsSync(RANKINGS_FILE)) {
+                    try { fs.copyFileSync(RANKINGS_FILE, RANKINGS_BACKUP_FILE); } catch (_) {}
+                }
+                list.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
                 writeJsonFile(RANKINGS_FILE, list);
-                return sendJson(res, 200, { ok: true, file: 'rankings.json', count: list.length });
+                return sendJson(res, 200, { ok: true, file: 'rankings.json', count: list.length, rankings: list });
             } catch (e) {
                 return sendJson(res, 400, { ok: false, error: e.message });
             }
         }
         return sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+    }
+
+    // --- API: agregar 1 puntaje de forma atomica (nunca pisa ni borra registros previos) ---
+    if (pathname === '/api/rankings/add' && req.method === 'POST') {
+        try {
+            const raw = await readBody(req);
+            const parsed = JSON.parse(raw);
+            const name = String(parsed.name || 'AAA').toUpperCase().slice(0, 12);
+            const score = Number(parsed.score) || 0;
+
+            let existing = readJsonFile(RANKINGS_FILE, null);
+            if (!Array.isArray(existing)) {
+                existing = readJsonFile(RANKINGS_BACKUP_FILE, []);
+            }
+            if (!Array.isArray(existing)) existing = [];
+
+            if (fs.existsSync(RANKINGS_FILE)) {
+                try { fs.copyFileSync(RANKINGS_FILE, RANKINGS_BACKUP_FILE); } catch (_) {}
+            }
+
+            existing.push({
+                name,
+                score,
+                date: new Date().toISOString()
+            });
+            existing.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+            writeJsonFile(RANKINGS_FILE, existing);
+
+            return sendJson(res, 200, {
+                ok: true,
+                file: 'rankings.json',
+                count: existing.length,
+                rankings: existing
+            });
+        } catch (e) {
+            return sendJson(res, 400, { ok: false, error: e.message });
+        }
     }
 
     // --- API: guardar PNG de nave personalizada en disco ---

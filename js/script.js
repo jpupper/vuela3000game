@@ -1,5 +1,6 @@
 let avion;
 let pelus;
+let mejoras;
 let puntos;
 let puntomanager;
 let pantalla;
@@ -38,6 +39,7 @@ let particulasColores = [];
 let seqRati;
 let imgNaveVuelapelu;
 let imgNaveCustom = null;
+let imgsMejoras = {};
 
 // Tracking nativo de tecla U (independiente de keyIsDown de p5, 100% confiable)
 window.vuelaKeyUHeld = false;
@@ -114,7 +116,7 @@ function drawWithPixelShadow(drawFn) {
 }
 
 function preload(){
-  pixelFont = loadFont("font/pixelart.ttf");
+  pixelFont = loadFont("font/upheavtt.ttf");
   sh = loadShader("shaders/base.vert","shaders/randombackground.frag");
   seqStart = new pngSequence("img/anistart",3,0);
   seqAnifinal = new pngSequence("img/anifinal",5,0);
@@ -127,6 +129,11 @@ function preload(){
   }
   seqRati = new pngSequence("img/rati",2,0);
   imgNaveVuelapelu = loadImage("img/vuelapelucas/nave-vuelapelu.png");
+  imgsMejoras.escudo = loadImage("img/mejoras/escudo.png");
+  imgsMejoras.vida = loadImage("img/mejoras/vida.png");
+  imgsMejoras.slowmode = loadImage("img/mejoras/slowmode.png");
+  imgsMejoras.iman = loadImage("img/mejoras/iman.png");
+  imgsMejoras.bomba = loadImage("img/mejoras/bomba.png");
   if (window.vuelaBgEngine && window.vuelaBgEngine.config && window.vuelaBgEngine.config.ship && window.vuelaBgEngine.config.ship.customImagePath) {
     imgNaveCustom = loadImage(window.vuelaBgEngine.config.ship.customImagePath);
   }
@@ -139,6 +146,7 @@ function setup() {
   createCanvas(windowWidth, windowHeight);
   avion = new Avion();
   pelus = new Pelus();
+  mejoras = new MejorasManager();
   puntomanager = new Puntaje();
   pantalla = 0;
   mflag = true;
@@ -152,6 +160,7 @@ function setup() {
   pg.translate(-windowWidth/2,-windowHeight/2)
   rectMode(CENTER);
   noStroke();
+  textFont(pixelFont);
   textSize(40);
   textAlign(CENTER);
   document.getElementById("loading").style.display = "none"
@@ -198,6 +207,7 @@ function restart() {
   window.juegoPausado = false;
   if (window._vuelaShipCloth) window._vuelaShipCloth.resetPhysics();
   if (highscore && highscore.cancelTimers) highscore.cancelTimers();
+  if (mejoras) mejoras.reset();
 }
 function iniciarJuegoDirecto() {
   avion = new Avion();
@@ -213,17 +223,28 @@ function iniciarJuegoDirecto() {
   window.juegoPausado = false;
   if (window._vuelaShipCloth) window._vuelaShipCloth.resetPhysics();
   if (highscore && highscore.cancelTimers) highscore.cancelTimers();
+  if (mejoras) mejoras.reset();
   pantalla = 1;
+  if (window.vuelaAudio) window.vuelaAudio.playGameStart();
 }
 function Perder(){
   pantalla = 2;
   ltgameover = millis();
+  if (highscore && highscore.loadRankings) highscore.loadRankings();
+  if (window.vuelaAudio) window.vuelaAudio.playGameOver();
 }
 function Ganar(){
   pantalla = 3;
   ltgameover = millis();
 }
 function draw() {
+  if (pantalla != 1 && window.vuelaBgEngine && window.vuelaBgEngine.setShipFxState) {
+    window.vuelaBgEngine.setShipFxState(null);
+  }
+  if (window.vuelaAudio) {
+    let slowActive = (pantalla == 1 && typeof mejoras !== 'undefined' && mejoras && mejoras.isSlowmodeActive());
+    window.vuelaAudio.setAmbientMood(slowActive, juegoPausado || pantalla != 1);
+  }
   if (pantalla == 0) {
     dibujarStart();
   }
@@ -319,6 +340,7 @@ function handleButtonPress() {
   } else if(pantalla == 0){
     pantalla = 4;
     tutorial.start();
+    if (window.vuelaAudio) window.vuelaAudio.playGameStart();
   } else if(pantalla == 2){
     if(highscore.checkIfInTop10(puntomanager.puntos)) {
       pantalla = 5;
@@ -345,6 +367,7 @@ function handlePreviousButton() {
   } else if(pantalla == 0){
     pantalla = 4;
     tutorial.start();
+    if (window.vuelaAudio) window.vuelaAudio.playGameStart();
   } else if(pantalla == 2){
     if(highscore.checkIfInTop10(puntomanager.puntos)) {
       pantalla = 5;
@@ -407,6 +430,7 @@ imageMode(CORNER)
   if(mouseIsPressed && mflag && !window.vuelaPanelPointerActive){
     pantalla = 1;
     mflag = false;
+    if (window.vuelaAudio) window.vuelaAudio.playGameStart();
   }
 }
 function dibujarJuego() {
@@ -417,14 +441,23 @@ function dibujarJuego() {
     avion.update();
     pelus.update();
     pelus.collide(avion);
+    if (mejoras) mejoras.update(avion);
     actualizarParticulas();
+  } else {
+    if (mejoras) mejoras.pauseTick();
   }
   
   puntomanager.display2();
-  avion.display();
+  if (mejoras) {
+    mejoras.syncShaderFx(avion);
+    mejoras.displayItems();
+  }
   pelus.display();
+  avion.display();
+  if (mejoras) mejoras.displayShipEffects(avion);
   dibujarParticulas();
   dibujarVidas();
+  if (mejoras) mejoras.displayHudIcons();
 
   if (juegoPausado) {
     push();
@@ -441,10 +474,13 @@ function dibujarJuego() {
   }
   
   // CAMBIAR AQUI EL VALOR 3000 PARA MODIFICAR CADA CUANTOS PUNTOS SALE EL COMBO
+  let maxLivesCfg = (window.vuelaBgEngine && window.vuelaBgEngine.config && window.vuelaBgEngine.config.game)
+    ? Math.max(1, Math.round(window.vuelaBgEngine.config.game.maxLives || 5))
+    : 5;
   let currentCombo = floor(puntomanager.puntos / 3000);
   if(currentCombo > lastComboScore && puntomanager.puntos >= 3000) {
     lastComboScore = currentCombo;
-    vidas = min(vidas + 1, 5);
+    vidas = min(vidas + 1, maxLivesCfg);
     showComboMessage = true;
     comboMessageTime = millis();
   }
@@ -454,17 +490,18 @@ function dibujarJuego() {
     textFont(pixelFont);
     textAlign(CENTER, CENTER);
     let t = millis() * 0.003;
-    let pulse = 1 + sin(t * 8) * 0.15;
-    textSize(70 * pulse);
-    
+    let pulse = 1 + sin(t * 8) * 0.1;
     let comboText = "COMBO " + (lastComboScore * 3000);
-    for(let i = 0; i < comboText.length; i++) {
-      let charCol = (i + floor(t * 6)) % 2 == 0 ? color(254, 235, 44) : color(255, 161, 8);
-      fill(charCol);
-      text(comboText[i], width/2 - (comboText.length * 20) + i * 40, height/2 - 100);
-    }
+
+    textSize(68 * pulse);
+    fill(0, 0, 0, 210);
+    text(comboText, width/2 + 5, height/2 - 95);
+    fill(254, 235, 44);
+    text(comboText, width/2, height/2 - 100);
     
-    textSize(40);
+    textSize(38);
+    fill(0, 0, 0, 200);
+    text("+1 VIDA", width/2 + 3, height/2 - 27);
     fill(255);
     text("+1 VIDA", width/2, height/2 - 30);
     pop();

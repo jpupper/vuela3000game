@@ -83,13 +83,11 @@ class Highscore {
         
         let t = millis() * 0.003;
         
-        textSize(marco * 0.1);
-        let titulo = "RANKING";
-        for(let i = 0; i < titulo.length; i++) {
-            let charCol = (i + floor(t * 4)) % 2 == 0 ? color(254, 235, 44) : color(255, 161, 8);
-            fill(charCol);
-            text(titulo[i], width/2 - (titulo.length/2 - i - 0.5) * marco * 0.06, height/2 - marco * 0.42);
-        }
+        textSize(marco * 0.105);
+        fill(0, 0, 0, 210);
+        text("RANKING", width/2 + 4, height/2 - marco * 0.415 + 4);
+        fill(254, 235, 44);
+        text("RANKING", width/2, height/2 - marco * 0.415);
         
         if(!this.isEnteringName) {
             textSize(marco * 0.045);
@@ -109,13 +107,11 @@ class Highscore {
         }
         
         if(this.isEnteringName) {
-            textSize(marco * 0.07);
-            let titulo = "INGRESA TU NOMBRE";
-            for(let i = 0; i < titulo.length; i++) {
-                let charCol = (i + floor(t * 4)) % 2 == 0 ? color(254, 235, 44) : color(255, 161, 8);
-                fill(charCol);
-                text(titulo[i], width/2 - (titulo.length/2 - i - 0.5) * marco * 0.04, height/2 - marco * 0.15);
-            }
+            textSize(marco * 0.068);
+            fill(0, 0, 0, 200);
+            text("INGRESA TU NOMBRE", width/2 + 3, height/2 - marco * 0.15 + 3);
+            fill(254, 235, 44);
+            text("INGRESA TU NOMBRE", width/2, height/2 - marco * 0.15);
             
             let letterSize = marco * 0.15;
             let letterSpacing = marco * 0.12;
@@ -247,6 +243,7 @@ class Highscore {
     
     startNameEntry(score) {
         this.cancelTimers();
+        this.loadRankings();
         this.currentScore = score;
         this.isEnteringName = true;
         this.currentLetterIndex = 0;
@@ -262,25 +259,33 @@ class Highscore {
     }
     
     checkIfInTop10(score) {
-        if(this.rankings.length < this.maxRankings) return true;
-        return score > this.rankings[this.rankings.length - 1].score;
+        if (this.rankings.length < this.maxRankings) return true;
+        let tenth = this.rankings[this.maxRankings - 1];
+        return score > (tenth ? (Number(tenth.score) || 0) : 0);
     }
     
     saveRanking() {
         let name = this.currentName.join('');
-        this.rankings.push({name: name, score: this.currentScore});
-        
-        this.rankings.sort((a, b) => b.score - a.score);
-        
-        if(this.rankings.length > this.maxRankings) {
-            this.rankings = this.rankings.slice(0, this.maxRankings);
-        }
-        
-        fetch('/api/rankings', {
+        let score = Number(this.currentScore) || 0;
+
+        // Actualizacion inmediata en pantalla mientras persiste en rankings.json
+        this.rankings.push({ name: name, score: score, date: new Date().toISOString() });
+        this.rankings.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+
+        // Guardado atomico en el servidor: nunca borra ni pisa puntajes previos
+        fetch('/api/rankings/add', {
             method: 'POST',
+            keepalive: true,
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(this.rankings)
-        }).catch(err => console.warn('[Highscore] Error guardando rankings.json:', err));
+            body: JSON.stringify({ name: name, score: score })
+        })
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+                if (data && Array.isArray(data.rankings)) {
+                    this.rankings = data.rankings;
+                }
+            })
+            .catch(err => console.warn('[Highscore] Error guardando rankings.json:', err));
     }
     
     loadRankings() {
@@ -291,6 +296,13 @@ class Highscore {
                     this.rankings = data.rankings;
                 }
             })
-            .catch(() => {});
+            .catch(() => {
+                fetch('rankings.json?_=' + Date.now(), { cache: 'no-store' })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(arr => {
+                        if (Array.isArray(arr)) this.rankings = arr;
+                    })
+                    .catch(() => {});
+            });
     }
 }

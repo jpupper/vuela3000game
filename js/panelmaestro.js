@@ -288,7 +288,8 @@
         const tabDefs = [
             ['shader', 'SHADER'],
             ['galeria', 'GALERIA'],
-            ['nave', 'NAVE / FX']
+            ['nave', 'NAVE'],
+            ['juego', 'JUEGO']
         ];
         const tabBtns = {};
         tabDefs.forEach(([id, label]) => {
@@ -759,6 +760,17 @@
             const sAdj = makeSection('Ajustes de Nave');
             sAdj.appendChild(
                 makeSlider(
+                    'Offset X de Nave (Izq <-> Der)',
+                    ship.offsetX !== undefined ? ship.offsetX : 0.25,
+                    0.05,
+                    0.90,
+                    0.01,
+                    v => { ship.offsetX = v; },
+                    v => Math.round(v * 100) + '%'
+                )
+            );
+            sAdj.appendChild(
+                makeSlider(
                     'Tamano de Nave',
                     ship.scale,
                     0.4,
@@ -851,12 +863,186 @@
             body.appendChild(sSh);
         }
 
+        function renderJuegoTab() {
+            const game = engine.config.game || (engine.config.game = {
+                maxLives: 5,
+                powerupsEnabled: true,
+                powerupInterval: 9,
+                powerupDuration: 8,
+                slowFactor: 0.35,
+                magnetMult: 3.0,
+                powerupSize: 78
+            });
+
+            const sVidas = makeSection('Vidas y Reglas');
+            sVidas.appendChild(
+                makeSlider(
+                    'Vidas Maximas',
+                    game.maxLives !== undefined ? game.maxLives : 5,
+                    1,
+                    10,
+                    1,
+                    v => { game.maxLives = Math.round(v); },
+                    v => String(Math.round(v))
+                )
+            );
+            body.appendChild(sVidas);
+
+            const sPow = makeSection('Mejoras Voladoras (Power-Ups)');
+            sPow.appendChild(
+                makeCheckbox('Activar Mejoras', game.powerupsEnabled !== false, checked => {
+                    game.powerupsEnabled = checked;
+                })
+            );
+            sPow.appendChild(
+                makeSlider(
+                    'Frecuencia de Aparicion',
+                    game.powerupInterval !== undefined ? game.powerupInterval : 9,
+                    2,
+                    30,
+                    1,
+                    v => { game.powerupInterval = v; },
+                    v => Math.round(v) + 's'
+                )
+            );
+            sPow.appendChild(
+                makeSlider(
+                    'Duracion (Escudo/Slow/Iman)',
+                    game.powerupDuration !== undefined ? game.powerupDuration : 8,
+                    2,
+                    25,
+                    1,
+                    v => { game.powerupDuration = v; },
+                    v => Math.round(v) + 's'
+                )
+            );
+            sPow.appendChild(
+                makeSlider(
+                    'Velocidad en Slowmode (PJs y Policias)',
+                    game.slowFactor !== undefined ? game.slowFactor : 0.35,
+                    0.10,
+                    0.80,
+                    0.05,
+                    v => { game.slowFactor = v; },
+                    v => Math.round(v * 100) + '%'
+                )
+            );
+            sPow.appendChild(
+                makeSlider(
+                    'Multiplicador Rango Iman',
+                    game.magnetMult !== undefined ? game.magnetMult : 3.0,
+                    1.5,
+                    5.0,
+                    0.25,
+                    v => { game.magnetMult = v; },
+                    v => v.toFixed(1) + 'x'
+                )
+            );
+            sPow.appendChild(
+                makeSlider(
+                    'Tamano Iconos Voladores',
+                    game.powerupSize !== undefined ? game.powerupSize : 78,
+                    44,
+                    130,
+                    2,
+                    v => { game.powerupSize = v; },
+                    v => Math.round(v) + 'px'
+                )
+            );
+            body.appendChild(sPow);
+
+            // Botones rapidos para probar cada mejora al instante
+            const sTest = makeSection('Probar Mejora Ahora');
+            const grid = document.createElement('div');
+            grid.className = 'pm-presets';
+            [
+                ['escudo', 'Activar Escudo'],
+                ['vida', 'Dar +1 Vida'],
+                ['slowmode', 'Activar Slowmode'],
+                ['iman', 'Activar Iman'],
+                ['bomba', 'Detonar Bomba']
+            ].forEach(([type, label]) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'pm-btn';
+                b.textContent = label;
+                b.addEventListener('click', () => {
+                    if (typeof mejoras !== 'undefined' && mejoras && typeof avion !== 'undefined' && avion) {
+                        mejoras.activate(type, avion.pos);
+                        showToast('★ ' + label.toUpperCase());
+                    }
+                });
+                grid.appendChild(b);
+            });
+            sTest.appendChild(grid);
+            body.appendChild(sTest);
+
+            // Controles de Audio Procedural (Web Audio)
+            const audio = engine.config.audio || (engine.config.audio = {
+                enabled: true,
+                masterVolume: 0.78,
+                sfxVolume: 0.82,
+                musicVolume: 0.42
+            });
+            const sAud = makeSection('Audio Procedural (Web Audio)');
+            sAud.appendChild(
+                makeCheckbox('Activar Sonido y Musica', audio.enabled !== false, checked => {
+                    audio.enabled = checked;
+                    if (window.vuelaAudio) window.vuelaAudio.applyVolumes();
+                })
+            );
+            sAud.appendChild(
+                makeSlider(
+                    'Volumen General',
+                    audio.masterVolume !== undefined ? audio.masterVolume : 0.78,
+                    0,
+                    1,
+                    0.02,
+                    v => {
+                        audio.masterVolume = v;
+                        if (window.vuelaAudio) window.vuelaAudio.applyVolumes();
+                    },
+                    v => Math.round(v * 100) + '%'
+                )
+            );
+            sAud.appendChild(
+                makeSlider(
+                    'Volumen Efectos (SFX)',
+                    audio.sfxVolume !== undefined ? audio.sfxVolume : 0.82,
+                    0,
+                    1,
+                    0.02,
+                    v => {
+                        audio.sfxVolume = v;
+                        if (window.vuelaAudio) window.vuelaAudio.applyVolumes();
+                    },
+                    v => Math.round(v * 100) + '%'
+                )
+            );
+            sAud.appendChild(
+                makeSlider(
+                    'Volumen Musica Ambiente',
+                    audio.musicVolume !== undefined ? audio.musicVolume : 0.42,
+                    0,
+                    1,
+                    0.02,
+                    v => {
+                        audio.musicVolume = v;
+                        if (window.vuelaAudio) window.vuelaAudio.applyVolumes();
+                    },
+                    v => Math.round(v * 100) + '%'
+                )
+            );
+            body.appendChild(sAud);
+        }
+
         function renderBody() {
             statusEl = null;
             body.innerHTML = '';
             if (activeTab === 'shader') renderShaderTab();
             else if (activeTab === 'galeria') renderGaleriaTab();
-            else renderNaveTab();
+            else if (activeTab === 'nave') renderNaveTab();
+            else renderJuegoTab();
         }
     }
 

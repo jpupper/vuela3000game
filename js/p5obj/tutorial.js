@@ -1,177 +1,395 @@
+/* ============================================================================
+   TUTORIAL REDISEÑADO — VuelaGame / Vuelapelucas 3000
+   - Tipografia Upheaval (upheavtt.ttf), texto solido limpio sin parpadeo alternado
+   - Seccion completa de MEJORAS con los 5 PNGs (Escudo, Vida, Slowmo, Iman, Bomba)
+   - Vista previa de la nave perfectamente encuadrada y clipeada dentro del marco
+   ============================================================================ */
+
 class Tutorial {
     constructor() {
         this.startTime = 0;
-        this.duration = 3000;
+        this.duration = 4500;
         this.isActive = false;
+        this.previewAvion = null;
     }
-    
+
     start() {
         this.startTime = millis();
         this.isActive = true;
     }
-    
+
     update() {
-        if(!this.isActive) return;
-        
+        if (!this.isActive) return;
+
         let elapsedTime = millis() - this.startTime;
-        if(elapsedTime > this.duration) {
+        if (elapsedTime > this.duration) {
             this.isActive = false;
             pantalla = 1;
         }
     }
-    
+
+    drawTextShadow(strTxt, x, y, sz, mainCol, alignH, alignV) {
+        textSize(sz);
+        textAlign(alignH || CENTER, alignV || CENTER);
+        let off = max(2, round(sz * 0.08));
+        fill(0, 0, 0, 210);
+        text(strTxt, x + off, y + off);
+        fill(mainCol);
+        text(strTxt, x, y);
+    }
+
+    drawCardBg(x, y, w, h, accentCol) {
+        rectMode(CORNER);
+        noStroke();
+        fill(12, 10, 24, 215);
+        rect(x, y, w, h, 10);
+
+        // Borde fino superior con color de acento
+        fill(accentCol);
+        rect(x, y, w, 5, 10, 10, 0, 0);
+
+        noFill();
+        stroke(255, 255, 255, 38);
+        strokeWeight(2);
+        rect(x, y, w, h, 10);
+        noStroke();
+    }
+
+    drawShipInsideSlot(slotX, slotY, slotW, slotH, t) {
+        let ctx = drawingContext;
+        let shipCfg = (window.vuelaBgEngine && window.vuelaBgEngine.config && window.vuelaBgEngine.config.ship)
+            ? window.vuelaBgEngine.config.ship
+            : { mode: 'classic', scale: 1.0, flipX: false, showFire: true };
+
+        let cx = slotX + slotW * 0.5;
+        let cy = slotY + slotH * 0.5 + sin(t * 4.5) * min(5, slotH * 0.06);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(slotX + 3, slotY + 3, slotW - 6, slotH - 6);
+        ctx.clip();
+
+        if (
+            shipCfg.mode === 'vuelapelucas' &&
+            typeof imgNaveVuelapelu !== 'undefined' &&
+            imgNaveVuelapelu &&
+            imgNaveVuelapelu.width > 0
+        ) {
+            let aspect = imgNaveVuelapelu.width / imgNaveVuelapelu.height; // ~6.0
+            let maxW = slotW * 0.86;
+            let maxH = slotH * 0.58;
+            let drawH = min(maxH, maxW / aspect);
+            let drawW = drawH * aspect;
+
+            if (!window._vuelaTutorialCloth && typeof window.VuelaShipCloth === 'function') {
+                window._vuelaTutorialCloth = new window.VuelaShipCloth(26);
+            }
+            let cloth = window._vuelaTutorialCloth;
+            let previewCfg = Object.assign({}, shipCfg, {
+                flagAmp: min(0.85, shipCfg.flagAmp !== undefined ? shipCfg.flagAmp : 0.85)
+            });
+            let comp = cloth ? cloth.render(imgNaveVuelapelu, drawH, 0, 0, sin(t * 3.0) * 0.06, previewCfg) : null;
+
+            push();
+            // Centra el ancho TOTAL (bandera + nave azul) exactamente dentro del slot
+            let pivotShift = drawW * 0.24 * (shipCfg.flipX ? -1 : 1);
+            translate(cx + pivotShift, cy);
+            if (shipCfg.flipX) scale(-1, 1);
+
+            if (comp && comp.canvas) {
+                drawingContext.drawImage(comp.canvas, -comp.pivotX, -comp.pivotY);
+            } else {
+                imageMode(CENTER);
+                image(imgNaveVuelapelu, -drawW * 0.24, 0, drawW, drawH);
+                imageMode(CORNER);
+            }
+            pop();
+        } else if (
+            shipCfg.mode === 'custom' &&
+            typeof imgNaveCustom !== 'undefined' &&
+            imgNaveCustom &&
+            imgNaveCustom.width > 0
+        ) {
+            let maxW = slotW * 0.72;
+            let maxH = slotH * 0.72;
+            let ratio = min(maxW / imgNaveCustom.width, maxH / imgNaveCustom.height);
+            let dw = imgNaveCustom.width * ratio;
+            let dh = imgNaveCustom.height * ratio;
+            push();
+            translate(cx, cy);
+            if (shipCfg.flipX) scale(-1, 1);
+            imageMode(CENTER);
+            image(imgNaveCustom, 0, 0, dw, dh);
+            imageMode(CORNER);
+            pop();
+        } else {
+            if (!this.previewAvion && typeof Avion === 'function') {
+                this.previewAvion = new Avion();
+                this.previewAvion.seed = 9999;
+            }
+            let fitScale = min((slotW * 0.45) / 140, (slotH * 0.58) / 95);
+            push();
+            translate(cx, cy);
+            scale(fitScale);
+            if (shipCfg.flipX) scale(-1, 1);
+
+            // Chispas de fuego dentro del slot
+            rectMode(CENTER);
+            noStroke();
+            for (let i = 0; i < 3; i++) {
+                let fx = -66 - i * 16 + sin(t * 9 + i) * 4;
+                let fy = sin(t * 7 + i * 2) * 5;
+                let fs = 12 - i * 2.5;
+                fill(i === 0 ? color(254, 235, 44) : (i === 1 ? color(255, 140, 20) : color(239, 71, 32)));
+                rect(fx, fy, fs, fs);
+            }
+
+            if (this.previewAvion) {
+                // Dibuja la nave clasica directamente con escala 1 (ya escalada por fitScale)
+                let savedScale = shipCfg.scale;
+                let savedFlip = shipCfg.flipX;
+                shipCfg.scale = 1.0;
+                shipCfg.flipX = false;
+                this.previewAvion.display2(0, 0);
+                shipCfg.scale = savedScale;
+                shipCfg.flipX = savedFlip;
+            }
+            pop();
+        }
+
+        ctx.restore();
+    }
+
     display() {
-        if(!this.isActive) return;
-        
+        if (!this.isActive) return;
+
         let t = millis() * 0.001;
-        let centerX = width / 2;
-        let centerY = height / 2;
-        
         let elapsedTime = millis() - this.startTime;
-        let remainingTime = ceil((this.duration - elapsedTime) / 1000);
+        let remainingTime = max(1, ceil((this.duration - elapsedTime) / 1000));
+        let progress = constrain(1 - elapsedTime / this.duration, 0, 1);
+
+        let panelW = min(width * 0.90, max(height * 1.28, 620));
+        let panelH = min(height * 0.88, panelW * 0.72);
+        let px = (width - panelW) * 0.5;
+        let py = (height - panelH) * 0.5;
+        let pad = panelW * 0.028;
+        let innerW = panelW - pad * 2;
 
         push();
-        rectMode(CENTER);
-        textAlign(CENTER, CENTER);
         textFont(pixelFont);
+        rectMode(CORNER);
 
-        let marco = min(width, height) * 0.8;
-        fill(0);
-        rect(centerX, centerY, marco + 60, marco + 60);
-        fill(255);
-        rect(centerX, centerY, marco + 40, marco + 40);
-        fill(130, 117, 154);
-        rect(centerX, centerY, marco, marco);
+        // Marco principal estilo arcade Vuelapelucas
+        noStroke();
+        fill(0, 0, 0, 235);
+        rect(px - 10, py - 10, panelW + 20, panelH + 20, 18);
+        fill(255, 255, 255, 240);
+        rect(px - 5, py - 5, panelW + 10, panelH + 10, 14);
+        fill(24, 18, 46, 242);
+        rect(px, py, panelW, panelH, 12);
 
-        textSize(marco * 0.15);
-        let contadorStr = str(remainingTime);
-        for (let i = 0; i < contadorStr.length; i++) {
-            let charCol = (i + floor(t * 4)) % 2 == 0 ? color(254, 235, 44) : color(255, 161, 8);
-            fill(charCol);
-            text(contadorStr[i], centerX + (i - contadorStr.length/2 + 0.5) * marco * 0.1, centerY - marco * 0.38);
-        }
+        // Barra superior de tiempo restante
+        fill(45, 36, 78);
+        rect(px + pad, py + pad * 0.45, innerW, 7, 4);
+        fill(254, 235, 44);
+        rect(px + pad, py + pad * 0.45, innerW * progress, 7, 4);
 
-        let section1Y = centerY - marco * 0.15;
-        
-        textAlign(LEFT, CENTER);
-        let leftX = centerX - marco * 0.35;
-        
-        let texto1 = "PERSONAJE";
-        textSize(marco * 0.07);
-        let charWidth1 = marco * 0.045;
-        for (let i = 0; i < texto1.length; i++) {
-            let charCol = (i + floor(t * 3)) % 2 == 0 ? color(255) : color(254, 235, 44);
-            fill(charCol);
-            text(texto1[i], leftX + i * charWidth1, section1Y - marco * 0.05);
-        }
-        
-        let texto2 = "BUENO";
-        for (let i = 0; i < texto2.length; i++) {
-            let charCol = (i + floor(t * 3)) % 2 == 0 ? color(255) : color(254, 235, 44);
-            fill(charCol);
-            text(texto2[i], leftX + i * charWidth1, section1Y + marco * 0.02);
-        }
-        
-        fill(255);
-        textSize(marco * 0.045);
-        text("(SACARLE", leftX, section1Y + marco * 0.08);
-        text("LA PELUCA)", leftX, section1Y + marco * 0.12);
-        
+        // --- HEADER ---
+        let headerY = py + pad * 0.85;
+        let headerH = panelH * 0.125;
+        this.drawTextShadow(
+            "COMO JUGAR",
+            px + pad,
+            headerY + headerH * 0.5,
+            min(panelH * 0.075, panelW * 0.052),
+            color(254, 235, 44),
+            LEFT,
+            CENTER
+        );
+
+        // Contador grande limpio a la derecha
+        let badgeW = panelH * 0.13;
+        let badgeH = headerH * 0.84;
+        let badgeX = px + panelW - pad - badgeW;
+        let badgeY = headerY + (headerH - badgeH) * 0.5;
+        fill(10, 8, 22, 230);
+        stroke(255, 161, 8);
+        strokeWeight(3);
+        rect(badgeX, badgeY, badgeW, badgeH, 10);
+        noStroke();
+        this.drawTextShadow(
+            str(remainingTime),
+            badgeX + badgeW * 0.5,
+            badgeY + badgeH * 0.52,
+            badgeH * 0.72,
+            color(255, 214, 44),
+            CENTER,
+            CENTER
+        );
+
+        // --- FILA 1: OBJETIVOS (2 tarjetas lado a lado) ---
+        let row1Y = headerY + headerH + pad * 0.45;
+        let row1H = panelH * 0.255;
+        let colGap = pad * 0.8;
+        let halfW = (innerW - colGap) * 0.5;
+
+        // Tarjeta 1A: Personaje bueno (sacar peluca)
+        this.drawCardBg(px + pad, row1Y, halfW, row1H, color(4, 186, 101));
+        let txtL1 = px + pad + halfW * 0.06;
+        this.drawTextShadow("VOLA", txtL1, row1Y + row1H * 0.30, min(row1H * 0.24, halfW * 0.095), color(108, 254, 181), LEFT, CENTER);
+        this.drawTextShadow("PELUCAS", txtL1, row1Y + row1H * 0.54, min(row1H * 0.24, halfW * 0.095), color(254, 235, 44), LEFT, CENTER);
+        this.drawTextShadow("+100 PUNTOS", txtL1, row1Y + row1H * 0.78, min(row1H * 0.145, halfW * 0.056), color(255), LEFT, CENTER);
+
         if (imgsPjs && imgsPjs.length > 0 && imgsPelus && imgsPelus.length > 0) {
-            let rightX = centerX + marco * 0.15;
-            let charY = section1Y + sin(t * 4) * 5;
-            
-            let charScale = 0.25;
-            let charW = imgsPjs[0].width * charScale;
-            let charH = imgsPjs[0].height * charScale;
-            
+            let iconX = px + pad + halfW * 0.78;
+            let iconY = row1Y + row1H * 0.62 + sin(t * 4) * 3;
+            let maxH = row1H * 0.48;
+            let sc = min(maxH / imgsPjs[0].height, (halfW * 0.32) / imgsPjs[0].width);
+            let cw = imgsPjs[0].width * sc;
+            let ch = imgsPjs[0].height * sc;
+
             imageMode(CENTER);
-            image(imgsPjs[0], rightX, charY, charW, charH);
-            
-            let pelucaW = imgsPelus[0].width * charScale;
-            let pelucaH = imgsPelus[0].height * charScale;
-            let pelucaOffset = (t * 120) % 150;
-            let pelucaAlpha = map(pelucaOffset, 0, 150, 255, 0);
-            let pelucaStartY = charY - charH/2;
+            image(imgsPjs[0], iconX, iconY, cw, ch);
+
+            let pw = imgsPelus[0].width * sc;
+            let ph = imgsPelus[0].height * sc;
+            let lift = (t * 48) % (row1H * 0.34);
+            let pAlpha = map(lift, 0, row1H * 0.34, 255, 30);
             push();
-            tint(255, pelucaAlpha);
-            image(imgsPelus[0], rightX, pelucaStartY - pelucaOffset, pelucaW, pelucaH);
+            tint(255, pAlpha);
+            image(imgsPelus[0], iconX, iconY - ch * 0.55 - lift, pw, ph);
             pop();
             imageMode(CORNER);
         }
-        
-        let section2Y = centerY + marco * 0.15;
-        
-        textAlign(LEFT, CENTER);
-        
-        let texto3 = "ESQUIVAR";
-        textSize(marco * 0.07);
-        let charWidth2 = marco * 0.045;
-        for (let i = 0; i < texto3.length; i++) {
-            let charCol = (i + floor(t * 3.5)) % 2 == 0 ? color(255) : color(255, 7, 78);
-            fill(charCol);
-            text(texto3[i], leftX + i * charWidth2, section2Y - marco * 0.05);
-        }
-        
-        let texto4 = "POLICIA";
-        for (let i = 0; i < texto4.length; i++) {
-            let charCol = (i + floor(t * 3.5)) % 2 == 0 ? color(255) : color(255, 7, 78);
-            fill(charCol);
-            text(texto4[i], leftX + i * charWidth2, section2Y + marco * 0.02);
-        }
-        
+
+        // Tarjeta 1B: Esquivar Policia
+        let card2X = px + pad + halfW + colGap;
+        this.drawCardBg(card2X, row1Y, halfW, row1H, color(239, 71, 32));
+        let txtL2 = card2X + halfW * 0.06;
+        this.drawTextShadow("ESQUIVA", txtL2, row1Y + row1H * 0.30, min(row1H * 0.24, halfW * 0.095), color(255, 95, 105), LEFT, CENTER);
+        this.drawTextShadow("AL POLICIA", txtL2, row1Y + row1H * 0.54, min(row1H * 0.22, halfW * 0.088), color(255), LEFT, CENTER);
+        this.drawTextShadow("-1 VIDA", txtL2, row1Y + row1H * 0.78, min(row1H * 0.145, halfW * 0.056), color(255, 161, 8), LEFT, CENTER);
+
         if (seqRati) {
-            let rightX = centerX + marco * 0.15;
-            let ratiY = section2Y + sin(t * 5) * 5;
-            
-            let ratiScale = 0.25; 
-            let ratiW = seqRati.getW() * ratiScale;
-            let ratiH = seqRati.getH() * ratiScale;
-            
-            seqRati.update(); 
-            
+            seqRati.update();
+            let ratiImg = seqRati.getActiveImg();
+            let iconX = card2X + halfW * 0.79;
+            let iconY = row1Y + row1H * 0.54 + sin(t * 5) * 4;
+            let maxH = row1H * 0.62;
+            let sc = min(maxH / seqRati.getH(), (halfW * 0.32) / seqRati.getW());
             imageMode(CENTER);
-            image(seqRati.getActiveImg(), rightX, ratiY, ratiW, ratiH);
+            image(ratiImg, iconX, iconY, seqRati.getW() * sc, seqRati.getH() * sc);
             imageMode(CORNER);
         }
-        
-        let section3Y = centerY + marco * 0.38;
-        
-        if (avion) {
-            let planeX = centerX - marco * 0.2;
-            let planeY = section3Y + sin(t * 6) * 3;
-            
-            push();
-            translate(planeX, planeY);
-            
-            for(let i = 0; i < 3; i++) {
-                let fireX = -30 - i * 15 + sin(t * 10 + i) * 5;
-                let fireY = random(-5, 5);
-                let fireSize = map(sin(t * 8 + i * 2), -1, 1, 8, 15);
-                let fireColor = getPamiColor3(random(1));
-                fill(fireColor);
-                rectMode(CENTER);
-                
-                let nx = map(noise(i * 5234 + millis() * 0.0005), 0, 1, -10, 10);
-                let ny = map(noise(i * 7276 + millis() * 0.0005), 0, 1, -10, 10);
-                rect(fireX + nx, fireY + ny, fireSize + nx * 0.5, fireSize + ny * 0.5);
+
+        // --- FILA 2: MEJORAS (5 power-ups estilo Vuelapelucas) ---
+        let row2Y = row1Y + row1H + pad * 0.6;
+        let row2H = panelH * 0.335;
+        this.drawCardBg(px + pad, row2Y, innerW, row2H, color(154, 83, 241));
+
+        this.drawTextShadow(
+            "AGARRA LAS MEJORAS",
+            px + panelW * 0.5,
+            row2Y + row2H * 0.15,
+            min(row2H * 0.155, panelW * 0.028),
+            color(254, 235, 44),
+            CENTER,
+            CENTER
+        );
+
+        let powerups = [
+            { key: 'escudo',   title: 'ESCUDO', desc: 'INMUNE',      col: color(44, 195, 255) },
+            { key: 'vida',     title: 'VIDA',   desc: '+1 VIDA',     col: color(255, 90, 115) },
+            { key: 'slowmode', title: 'SLOWMO', desc: 'TODO LENTO',  col: color(108, 254, 181) },
+            { key: 'iman',     title: 'IMAN',   desc: 'RANGO X3',    col: color(254, 235, 44) },
+            { key: 'bomba',    title: 'BOMBA',  desc: 'VUELA TODO',  col: color(255, 130, 35) }
+        ];
+
+        let mGap = pad * 0.45;
+        let mPadX = pad * 0.65;
+        let itemW = (innerW - mPadX * 2 - mGap * (powerups.length - 1)) / powerups.length;
+        let itemTop = row2Y + row2H * 0.27;
+        let itemH = row2H * 0.66;
+
+        for (let i = 0; i < powerups.length; i++) {
+            let p = powerups[i];
+            let ix = px + pad + mPadX + i * (itemW + mGap);
+
+            fill(24, 20, 44, 220);
+            stroke(red(p.col), green(p.col), blue(p.col), 170);
+            strokeWeight(2);
+            rect(ix, itemTop, itemW, itemH, 8);
+            noStroke();
+
+            let iconSize = min(itemW * 0.62, itemH * 0.52);
+            let icX = ix + itemW * 0.5;
+            let icY = itemTop + itemH * 0.34 + sin(t * 3.8 + i * 1.1) * 2.5;
+            let img = (typeof imgsMejoras !== 'undefined' && imgsMejoras) ? imgsMejoras[p.key] : null;
+            if (img && img.width > 0) {
+                let ratio = min(iconSize / img.width, iconSize / img.height);
+                imageMode(CENTER);
+                image(img, icX, icY, img.width * ratio, img.height * ratio);
+                imageMode(CORNER);
+            } else {
+                fill(p.col);
+                ellipse(icX, icY, iconSize * 0.7, iconSize * 0.7);
             }
-            
-            let tempAvion = new Avion();
-            tempAvion.seed = 9999;
-            tempAvion.display2(0, 0);
-            
-            pop();
+
+            this.drawTextShadow(
+                p.title,
+                ix + itemW * 0.5,
+                itemTop + itemH * 0.72,
+                min(itemH * 0.165, itemW * 0.175),
+                p.col,
+                CENTER,
+                CENTER
+            );
+            this.drawTextShadow(
+                p.desc,
+                ix + itemW * 0.5,
+                itemTop + itemH * 0.89,
+                min(itemH * 0.115, itemW * 0.125),
+                color(235, 235, 245),
+                CENTER,
+                CENTER
+            );
         }
-        
-        textAlign(LEFT, CENTER);
-        let instrX = centerX + marco * 0.05;
-        
-        fill(255);
-        textSize(marco * 0.045);
-        text("PRESIONA", instrX, section3Y - marco * 0.04);
-        text("PARA VOLAR", instrX, section3Y + marco * 0.02)
-        
+
+        // --- FILA 3: NAVE ENCUADRADA + CONTROLES ---
+        let row3Y = row2Y + row2H + pad * 0.6;
+        let row3H = (py + panelH - pad * 0.75) - row3Y;
+        this.drawCardBg(px + pad, row3Y, innerW, row3H, color(254, 235, 44));
+
+        let shipSlotW = innerW * 0.55;
+        let shipSlotH = row3H - 12;
+        let shipSlotX = px + pad + 8;
+        let shipSlotY = row3Y + 8;
+
+        // Fondo sutil del contenedor de la nave para enmarcarla limpio
+        fill(18, 14, 36, 220);
+        rect(shipSlotX, shipSlotY, shipSlotW, shipSlotH, 8);
+        this.drawShipInsideSlot(shipSlotX, shipSlotY, shipSlotW, shipSlotH, t);
+
+        let ctrlCenterX = px + pad + shipSlotW + (innerW - shipSlotW) * 0.5;
+        this.drawTextShadow(
+            "APRETA PARA VOLAR",
+            ctrlCenterX,
+            row3Y + row3H * 0.40,
+            min(row3H * 0.28, (innerW - shipSlotW) * 0.085),
+            color(254, 235, 44),
+            CENTER,
+            CENTER
+        );
+        this.drawTextShadow(
+            "U  -  ESPACIO  -  CLICK",
+            ctrlCenterX,
+            row3Y + row3H * 0.70,
+            min(row3H * 0.17, (innerW - shipSlotW) * 0.056),
+            color(255),
+            CENTER,
+            CENTER
+        );
+
         pop();
     }
 }

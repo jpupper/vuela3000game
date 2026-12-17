@@ -51,7 +51,9 @@ class FuegoManager{
 
 class Avion {
     constructor() {
-      this.pos = createVector(width / 4, 180);
+      let shipCfg = this.getShipConfig();
+      let ox = typeof shipCfg.offsetX === 'number' ? shipCfg.offsetX : 0.25;
+      this.pos = createVector(width * ox, 180);
       this.speed = createVector(0, 0);
       this.accel = createVector(0, 0);
       this.mflag = false;
@@ -74,6 +76,7 @@ class Avion {
       return {
         mode: 'classic',
         scale: 1.0,
+        offsetX: 0.25,
         flipX: false,
         showFire: true,
         flagAmp: 1.0,
@@ -92,6 +95,8 @@ class Avion {
 
     display() {
         let shipCfg = this.getShipConfig();
+        let ox = typeof shipCfg.offsetX === 'number' ? shipCfg.offsetX : 0.25;
+        this.pos.x = width * ox;
         let a = map(this.speed.y, -15, 15, -PI /4, PI /4);
 
         // En modo Vuelapelucas 3000 con bandera/cola dinamica de tela
@@ -289,9 +294,13 @@ class Avion {
     jump() {
       this.accel.mult(0);
       this.accel.add(createVector(0, -this.jumpforce));
+      if (window.vuelaAudio) window.vuelaAudio.playJump();
     }
 
     update() {
+      let shipCfg = this.getShipConfig();
+      let ox = typeof shipCfg.offsetX === 'number' ? shipCfg.offsetX : 0.25;
+      this.pos.x = width * ox;
       let panelBlocking = !!window.vuelaPanelPointerActive;
       if (mouseIsPressed && !this.mflag && !panelBlocking) {
         this.mflag = true;

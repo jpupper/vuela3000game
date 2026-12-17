@@ -14,6 +14,7 @@ class Pelus {
   
     update() {
       this.updateDifficulty();
+      let speedFactor = (typeof mejoras !== 'undefined' && mejoras) ? mejoras.getSlowFactor() : 1.0;
       
       for (let i = this.pls.length - 1; i >= 0; i--) {
         this.pls[i].update();
@@ -21,7 +22,9 @@ class Pelus {
           this.pls.splice(i,1);
         }
       }
-      if (millis() - this.lasttime > this.duration) {
+      // Escala el intervalo de spawn por speedFactor para que en slowmode no se amontonen al terminar
+      let effectiveDuration = this.duration / Math.max(0.1, speedFactor);
+      if (millis() - this.lasttime > effectiveDuration) {
         this.lasttime = millis();
         this.addParticle(width + 100, random(height));
       }
@@ -48,27 +51,43 @@ class Pelus {
     }
   
     collide(_a) {
+      let magnetMult = (typeof mejoras !== 'undefined' && mejoras) ? mejoras.getMagnetMultiplier() : 1.0;
+      let shieldOn = (typeof mejoras !== 'undefined' && mejoras && mejoras.isShieldActive());
+
       for (let i = this.pls.length - 1; i >= 0; i--) {
         let p = this.pls[i];
-        if (_a.pos.x - _a.w / 2 < p.pos.x &&
-            _a.pos.x + _a.w / 2 > p.pos.x &&
-            _a.pos.y - _a.w / 2 < p.pos.y &&
-            _a.pos.y + _a.w / 2 > p.pos.y &&
-            p.modopeluca == 0) {
+        if (p.modopeluca != 0) continue;
+
+        let halfRange = (p.type == 0) ? (_a.w / 2) * magnetMult : (_a.w / 2);
+
+        if (_a.pos.x - halfRange < p.pos.x &&
+            _a.pos.x + halfRange > p.pos.x &&
+            _a.pos.y - halfRange < p.pos.y &&
+            _a.pos.y + halfRange > p.pos.y) {
           if (p.type == 0) {
             puntomanager.puntos += 100;
             p.modopeluca = 1;
             p.glitchActive = true;
             p.glitchStartTime = millis();
             crearParticulasColores(p.pos.x, p.pos.y - p.h/2, 20);
+            if (window.vuelaAudio) window.vuelaAudio.playWigPop();
+            if (magnetMult > 1.01 && typeof mejoras !== 'undefined' && mejoras) {
+              mejoras.addMagnetLink(_a.pos.x, _a.pos.y, p.pos.x, p.pos.y - p.h * 0.3);
+            }
           } else if (p.type == 1) {
-            vidas--;
             p.modopeluca = 1;
             p.glitchActive = true;
             p.glitchStartTime = millis();
-            crearParticulasRojas(_a.pos.x, _a.pos.y, 15);
-            if(vidas <= 0){
-              Perder();
+            if (shieldOn) {
+              mejoras.triggerShieldBlock(p.pos.x, p.pos.y);
+              if (window.vuelaAudio) window.vuelaAudio.playShieldBlock();
+            } else {
+              vidas--;
+              crearParticulasRojas(_a.pos.x, _a.pos.y, 15);
+              if (window.vuelaAudio) window.vuelaAudio.playPoliceHit();
+              if(vidas <= 0){
+                Perder();
+              }
             }
           }
           //this.pls.splice(i, 1);
@@ -279,10 +298,13 @@ class Pelus {
     update() {
       this.speed.add(this.accel);
 
-      this.pos.add(this.speed);
+      // En slowmode baja la velocidad tanto a policias como a personajitos
+      let speedFactor = (typeof mejoras !== 'undefined' && mejoras) ? mejoras.getSlowFactor() : 1.0;
+      this.pos.x += this.speed.x * speedFactor;
+      this.pos.y += this.speed.y * speedFactor;
 
       let t = millis()*this.freq;
-      let oscy = sin(t+this.oscya)*this.radio;
+      let oscy = sin(t+this.oscya)*this.radio * speedFactor;
       this.pos.add(createVector(0,oscy));   
       
       if(this.modopeluca == 0){
