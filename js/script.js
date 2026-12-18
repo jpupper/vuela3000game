@@ -146,12 +146,29 @@ function preload(){
   tutorial = new Tutorial();
 }
 
+window.vuelaApplyCanvasResolution = function() {
+  if (typeof resizeCanvas !== 'function') return;
+  let sz = (window.vuelaBgEngine && window.vuelaBgEngine.getLogicalSize)
+    ? window.vuelaBgEngine.getLogicalSize()
+    : { w: windowWidth, h: windowHeight };
+  resizeCanvas(sz.w, sz.h);
+  if (typeof createGraphics === 'function') {
+    pg = createGraphics(sz.w, sz.h, WEBGL);
+    pg.translate(-sz.w / 2, -sz.h / 2);
+  }
+  if (puntomanager) puntomanager.x = sz.w / 2;
+};
+
 function setup() {
-  createCanvas(windowWidth, windowHeight);
+  let sz = (window.vuelaBgEngine && window.vuelaBgEngine.getLogicalSize)
+    ? window.vuelaBgEngine.getLogicalSize()
+    : { w: windowWidth, h: windowHeight };
+  createCanvas(sz.w, sz.h);
   avion = new Avion();
   pelus = new Pelus();
   mejoras = new MejorasManager();
   puntomanager = new Puntaje();
+  puntomanager.x = width / 2;
   pantalla = 0;
   mflag = true;
   durgameover = 3000;
@@ -160,8 +177,8 @@ function setup() {
   highscore = new Highscore();
   tutorial = new Tutorial();
 
-  pg = createGraphics(windowWidth, windowHeight, WEBGL);
-  pg.translate(-windowWidth/2,-windowHeight/2)
+  pg = createGraphics(width, height, WEBGL);
+  pg.translate(-width/2,-height/2)
   rectMode(CENTER);
   noStroke();
   textFont(pixelFont);
@@ -609,10 +626,14 @@ function dibujarVictoria() {
 }
 
 function windowResized(){
-  resizeCanvas(windowWidth, windowHeight);
-  pg = createGraphics(windowWidth, windowHeight, WEBGL);
-  pg.translate(-windowWidth/2, -windowHeight/2);
-  if (puntomanager) puntomanager.x = windowWidth / 2;
+  if (typeof window.vuelaApplyCanvasResolution === 'function') {
+    window.vuelaApplyCanvasResolution();
+  } else {
+    resizeCanvas(windowWidth, windowHeight);
+    pg = createGraphics(windowWidth, windowHeight, WEBGL);
+    pg.translate(-windowWidth/2, -windowHeight/2);
+    if (puntomanager) puntomanager.x = windowWidth / 2;
+  }
 }
 
 function resize(){

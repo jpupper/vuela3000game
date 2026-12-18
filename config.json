@@ -75,7 +75,9 @@
     "powerupDuration": 8,
     "slowFactor": 0.35,
     "magnetMult": 4,
-    "powerupSize": 90
+    "powerupSize": 90,
+    "adapttv": true,
+    "tvAspect": 1.333
   },
   "audio": {
     "enabled": true,

@@ -109,21 +109,24 @@ class Highscore {
         // 2A) PANTALLA DE PODIO / LISTA DE LOS 10 MEJORES (pantalla 6)
         if (!this.isEnteringName) {
             let maxToShow = min(this.rankings.length, this.maxRankings);
-            let startY = oy + outerS * 0.268;
-            let lineHeight = outerS * 0.041;
-            let fontSize = outerS * 0.0315;
-            textSize(fontSize);
 
             if (maxToShow === 0) {
-                fill(0, 0, 0, 190);
-                text("SIN PUNTAJES TODAVIA", width / 2 + 3, oy + outerS * 0.46 + 3);
-                fill(255, 255, 255, 220);
+                textSize(outerS * 0.05);
+                fill(0, 0, 0, 210);
+                text("SIN PUNTAJES TODAVIA", width / 2 + 4, oy + outerS * 0.46 + 4);
+                fill(255, 255, 255, 230);
                 text("SIN PUNTAJES TODAVIA", width / 2, oy + outerS * 0.46);
-            } else {
+            } else if (maxToShow <= 5) {
+                // Hasta 5 puntajes: 1 columna gigante ultra legible
+                let startY = oy + outerS * 0.295;
+                let lineHeight = outerS * 0.078;
+                let fontSize = outerS * 0.056;
+                textSize(fontSize);
+
                 for (let i = 0; i < maxToShow; i++) {
                     let rank = this.rankings[i];
                     let y = startY + i * lineHeight;
-                    let label = (i + 1) + ". " + rank.name + " - " + rank.score;
+                    let label = (i + 1) + ". " + rank.name + "  " + rank.score;
 
                     let rankColor;
                     if (i === 0) rankColor = color(254, 235, 44);
@@ -131,28 +134,56 @@ class Highscore {
                     else if (i === 2) rankColor = color(108, 254, 181);
                     else rankColor = color(255);
 
-                    fill(0, 0, 0, 205);
-                    text(label, width / 2 + 2.5, y + 2.5);
+                    fill(0, 0, 0, 225);
+                    text(label, width / 2 + 4, y + 4);
                     fill(rankColor);
                     text(label, width / 2, y);
                 }
+            } else {
+                // 6 a 10 puntajes: 2 columnas grandes (1-5 izquierda, 6-10 derecha) legibles en TV CRT!
+                let startY = oy + outerS * 0.288;
+                let lineHeight = outerS * 0.076;
+                let fontSize = outerS * 0.047;
+                let leftColX = ox + outerS * 0.285;
+                let rightColX = ox + outerS * 0.72;
+                textSize(fontSize);
+
+                for (let i = 0; i < maxToShow; i++) {
+                    let rank = this.rankings[i];
+                    let col = i < 5 ? 0 : 1;
+                    let row = i < 5 ? i : (i - 5);
+                    let x = col === 0 ? leftColX : rightColX;
+                    let y = startY + row * lineHeight;
+                    let label = (i + 1) + ". " + rank.name + " " + rank.score;
+
+                    let rankColor;
+                    if (i === 0) rankColor = color(254, 235, 44);
+                    else if (i === 1) rankColor = color(255, 161, 8);
+                    else if (i === 2) rankColor = color(108, 254, 181);
+                    else rankColor = color(255);
+
+                    fill(0, 0, 0, 230);
+                    text(label, x + 3.5, y + 3.5);
+                    fill(rankColor);
+                    text(label, x, y);
+                }
             }
 
-            // Indicador inferior limpio (sin tapar el podio)
+            // Indicador inferior mas grande y legible en TV (sin tapar el podio)
             let hintY = oy + outerS * 0.955;
-            textSize(outerS * 0.021);
+            textSize(outerS * 0.028);
             if (this.holdExitProgress > 0.02) {
-                fill(0, 0, 0, 200);
-                text("VOLVIENDO AL INICIO...", width / 2 + 2, hintY + 2);
+                fill(0, 0, 0, 220);
+                text("VOLVIENDO AL INICIO...", width / 2 + 3, hintY + 3);
                 fill(254, 235, 44);
                 text("VOLVIENDO AL INICIO...", width / 2, hintY);
             } else {
                 let ready = this.canExitRanking();
-                let alphaHint = ready ? map(sin(millis() * 0.005), -1, 1, 155, 255) : 95;
-                fill(0, 0, 0, alphaHint * 0.8);
-                text("PRESIONA PARA VOLVER AL INICIO", width / 2 + 2, hintY + 2);
+                let alphaHint = ready ? map(sin(millis() * 0.005), -1, 1, 165, 255) : 100;
+                fill(0, 0, 0, alphaHint * 0.85);
+                text("PRESIONA PARA VOLVER", width / 2 + 3, hintY + 3);
                 fill(254, 235, 44, alphaHint);
-                text("PRESIONA PARA VOLVER AL INICIO", width / 2, hintY);
+                text("PRESIONA PARA VOLVER", width / 2, hintY);
             }
         }
 

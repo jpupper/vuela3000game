@@ -134,7 +134,9 @@
                 powerupDuration: 8,
                 slowFactor: 0.35,
                 magnetMult: 3.0,
-                powerupSize: 78
+                powerupSize: 78,
+                adapttv: false,
+                tvAspect: 1.333
             },
             audio: {
                 enabled: true,
@@ -344,6 +346,28 @@
             });
         }
 
+        getLogicalSize() {
+            const winW = Math.max(1, window.innerWidth);
+            const winH = Math.max(1, window.innerHeight);
+            const g = this.config && this.config.game;
+            if (g && g.adapttv) {
+                const aspect = Math.max(0.8, Math.min(2.2, Number(g.tvAspect) || (4 / 3)));
+                return {
+                    w: Math.max(320, Math.round(winH * aspect)),
+                    h: winH,
+                    adapttv: true
+                };
+            }
+            return { w: winW, h: winH, adapttv: false };
+        }
+
+        applyDisplayMode() {
+            this.resize(true);
+            if (typeof window.vuelaApplyCanvasResolution === 'function') {
+                window.vuelaApplyCanvasResolution();
+            }
+        }
+
         setGameDifficulty(mult) {
             if (typeof mult === 'number' && isFinite(mult)) {
                 this.gameDifficulty = Math.max(1.0, mult);
@@ -386,6 +410,7 @@
                     window.vuelaSetCustomShipImage(this.config.ship.customImagePath + '?t=' + Date.now());
                 }
                 this.notifyShipChange();
+                this.applyDisplayMode();
                 this.saveListeners.forEach(fn => {
                     try { fn(true); } catch (e) {}
                 });
@@ -575,12 +600,13 @@
             return tex;
         }
 
-        resize() {
+        resize(force) {
             if (!this.canvas || !this.gl) return;
             const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-            const w = Math.max(1, Math.floor(window.innerWidth * dpr));
-            const h = Math.max(1, Math.floor(window.innerHeight * dpr));
-            if (this.canvas.width === w && this.canvas.height === h && this.fboBg) return;
+            const sz = this.getLogicalSize();
+            const w = Math.max(1, Math.floor(sz.w * dpr));
+            const h = Math.max(1, Math.floor(sz.h * dpr));
+            if (!force && this.canvas.width === w && this.canvas.height === h && this.fboBg) return;
 
             this.canvas.width = w;
             this.canvas.height = h;

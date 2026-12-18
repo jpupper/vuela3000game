@@ -875,7 +875,27 @@
                 powerupSize: 78
             });
 
-            const sVidas = makeSection('Vidas y Reglas');
+            const sVidas = makeSection('Pantalla TV y Reglas');
+            sVidas.appendChild(
+                makeCheckbox('Adaptar a TV 4:3 (adapttv)', !!game.adapttv, checked => {
+                    game.adapttv = checked;
+                    engine.applyDisplayMode();
+                })
+            );
+            sVidas.appendChild(
+                makeSlider(
+                    'Proporcion TV (4:3 = 1.33)',
+                    game.tvAspect !== undefined ? game.tvAspect : 1.333,
+                    1.0,
+                    1.78,
+                    0.01,
+                    v => {
+                        game.tvAspect = v;
+                        if (game.adapttv) engine.applyDisplayMode();
+                    },
+                    v => v.toFixed(2) + ':1'
+                )
+            );
             sVidas.appendChild(
                 makeSlider(
                     'Vidas Maximas',
